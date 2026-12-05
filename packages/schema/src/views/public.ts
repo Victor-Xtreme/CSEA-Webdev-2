@@ -1,22 +1,55 @@
 import { z } from "zod";
 
 export const PublicViewSchema = z.object({
-  sessionId: z.string(), roomCode: z.string(), revision: z.number().int().nonnegative(),
+  sessionId: z.string(), 
+  roomCode: z.string(), 
+  revision: z.number().int().nonnegative(),
   phase: z.enum(["lobby", "question", "roundReveal", "leaderboard", "finished"]),
-  round: z.object({ id: z.string(), title: z.string(), index: z.number().int(), total: z.number().int() }).strict().nullable(),
+  round: z.object({ 
+    id: z.string(), 
+    title: z.string(), 
+    index: z.number().int(), 
+    total: z.number().int()
+  }).strict().nullable(),
   question: z.object({
     phase: z.enum(["answering", "buzzing", "buzzAnswering", "turn", "judging", "revealed", "cancelled"]),
-    index: z.number().int(), total: z.number().int(),
+    index: z.number().int(), 
+    total: z.number().int(),
     content: z.object({
-      questionId: z.string(), prompt: z.object({ text: z.string(), image: z.object({ url: z.string(), description: z.string() }).strict().optional() }).strict(),
+      questionId: z.string(), 
+      prompt: z.object({ 
+        text: z.string(), 
+        image: z.object({ 
+          url: z.string(), 
+          description: z.string() 
+        }).strict().optional() 
+      }).strict(),
       type: z.enum(["mcq", "text", "trueFalse", "numeric"]),
-      options: z.array(z.object({ id: z.string(), text: z.string() }).strict()).optional(),
-      hints: z.array(z.object({ index: z.number().int(), text: z.string() }).strict()),
-    }).strict(), openedAt: z.number(), deadlineAt: z.number().nullable(),
+      options: z.array(z.object({ 
+        id: z.string(), 
+        text: z.string() 
+      }).strict()).optional(),
+      hints: z.array(z.object({ 
+        index: z.number().int(), 
+        text: z.string() 
+      }).strict()),
+    }).strict(), 
+    openedAt: z.number(), 
+    deadlineAt: z.number().nullable(),
   }).strict().nullable(),
-  players: z.array(z.object({ id: z.string(), displayName: z.string(), connected: z.boolean() }).strict()),
-  answeredCount: z.number().int().nonnegative(), eligibleCount: z.number().int().nonnegative(),
-  leaderboard: z.array(z.object({ playerId: z.string(), displayName: z.string(), points: z.number(), rank: z.number().int() }).strict()),
+  players: z.array(z.object({ 
+    id: z.string(), 
+    displayName: z.string(), 
+    connected: z.boolean() 
+  }).strict()),
+  answeredCount: z.number().int().nonnegative(), 
+  eligibleCount: z.number().int().nonnegative(),
+  leaderboard: z.array(z.object({ 
+    playerId: z.string(), 
+    displayName: z.string(), 
+    points: z.number(), 
+    rank: z.number().int() 
+  }).strict()),
   revealedAnswer: z.union([z.string(), z.array(z.string()), z.boolean(), z.number()]).optional(),
   winnerPlayerId: z.string().nullable().optional(),
 }).strict();

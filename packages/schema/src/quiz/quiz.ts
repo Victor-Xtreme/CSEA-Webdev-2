@@ -16,21 +16,34 @@ const QuestionBase = z.object({
 export const QuestionSchema = z.discriminatedUnion("type", [
   QuestionBase.extend({
     type: z.literal("mcq"),
-    options: z.array(z.object({ id: z.string().min(1).max(128), text: z.string().min(1).max(2000), pinned: z.boolean().optional() }).strict()).min(2).max(100),
+    options: z.array(z.object({
+      id: z.string().min(1).max(128),
+      text: z.string().min(1).max(2000),
+      pinned: z.boolean().optional()
+    }).strict()).min(2).max(100),
     correct: z.array(z.string().min(1).max(128)).min(1),
   }).strict(),
   QuestionBase.extend({ type: z.literal("trueFalse"), correct: z.boolean() }).strict(),
   QuestionBase.extend({
     type: z.literal("text"),
     accepted: z.array(z.string().min(1).max(1000)).min(1).max(100),
-    match: z.object({ ignoreCase: z.boolean().optional(), ignoreWhitespace: z.boolean().optional(), ignorePunctuation: z.boolean().optional(), ignoreArticles: z.boolean().optional() }).strict().optional(),
+    match: z.object({
+      ignoreCase: z.boolean().optional(),
+      ignoreWhitespace: z.boolean().optional(),
+      ignorePunctuation: z.boolean().optional(),
+      ignoreArticles: z.boolean().optional()
+    }).strict().optional(),
     judge: z.enum(["auto", "host"]).default("auto"),
   }).strict(),
   QuestionBase.extend({
     type: z.literal("numeric"),
     correct: z.number().finite(),
-    tolerance: z.object({ mode: z.enum(["absolute", "percent"]), value: z.number().finite().min(0) }).strict().optional(),
-  }).strict(),
+    tolerance: z.object({
+      mode: z.enum(["absolute", "percent"]),
+      value: z.number().finite().min(0)
+    }).strict().optional(),
+  }
+  ).strict(),
 ]);
 
 const RoundBase = z.object({

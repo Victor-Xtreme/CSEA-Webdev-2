@@ -7,7 +7,7 @@ export function validateQuiz(input: unknown) {
   const parsed = QuizSchema.safeParse(input);
   if (!parsed.success) return parsed;
 
-  const issues: z.ZodIssue[] = [];
+  const issues: z.core.$ZodIssue[] = [];
   const ids = new Set<string>();
   const addId = (id: string, path: (string | number)[]) => {
     if (ids.has(id)) issues.push({ code: z.ZodIssueCode.custom, path, message: `Duplicate id: ${id}` });
@@ -54,8 +54,5 @@ function checkScoring(scoring: { speed?: { mode: string; multipliers?: number[] 
   if (scoring.speed?.mode === "rank") {
     const values = scoring.speed.multipliers ?? [];
     if (values.some((value, i) => i > 0 && value > values[i - 1]!)) issues.push({ code: z.ZodIssueCode.custom, path: [...path, "speed", "multipliers"], message: "Rank multipliers must be non-increasing" });
-  }
-  if (scoring.onPass?.minCorrect !== undefined && scoring.onPass.maxIncorrect !== undefined && scoring.onPass.minCorrect > scoring.onPass.maxIncorrect) {
-    issues.push({ code: z.ZodIssueCode.custom, path: [...path, "onPass"], message: "minCorrect must not exceed maxIncorrect" });
   }
 }

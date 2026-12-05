@@ -3,17 +3,59 @@ import { PublicViewSchema } from "./public.js";
 
 export const HostViewSchema = z.object({
   public: PublicViewSchema,
-  session: z.object({ id: z.string(), phase: z.string(), currentRoundIndex: z.number().int(), currentQuestionIndex: z.number().int(), revision: z.number().int(), startedAt: z.number().nullable(), finishedAt: z.number().nullable() }).strict(),
-  players: z.array(z.object({ id: z.string(), displayName: z.string(), connected: z.boolean(), joinedAt: z.number(), lastSeenAt: z.number() }).strict()),
+  session: z.object({ 
+    id: z.string(), 
+    phase: z.string(), 
+    currentRoundIndex: z.number().int(), 
+    currentQuestionIndex: z.number().int(), 
+    revision: z.number().int(), 
+    startedAt: z.number().nullable(), 
+    finishedAt: z.number().nullable() 
+  }).strict(),
+  players: z.array(z.object({ 
+    id: z.string(), 
+    displayName: z.string(), 
+    connected: z.boolean(), 
+    joinedAt: z.number(), 
+    lastSeenAt: z.number() 
+  }).strict()),
   questionRun: z.object({
-    roundId: z.string(), questionId: z.string(),
+    roundId: z.string(), 
+    questionId: z.string(),
     phase: z.enum(["answering", "buzzing", "buzzAnswering", "turn", "judging", "revealed", "cancelled"]),
-    openedAt: z.number(), deadlineAt: z.number().nullable(),
-    attempts: z.record(z.object({ playerId: z.string(), submittedAt: z.number(), answer: z.union([z.string(), z.array(z.string()), z.boolean(), z.number()]), result: z.enum(["correct", "incorrect", "pending"]), elapsedMs: z.number(), points: z.number().optional() }).strict()),
-    eligiblePlayerIds: z.array(z.string()), buzzQueue: z.array(z.string()), currentPlayerId: z.string().nullable(), passCount: z.number().int(),
-    hintVotes: z.record(z.array(z.string())), revealedHintIndexes: z.array(z.number().int()),
+    openedAt: z.number(), 
+    deadlineAt: z.number().nullable(),
+    attempts: z.record(z.string(), z.object({ 
+      playerId: z.string(), 
+      submittedAt: z.number(), 
+      answer: z.union([z.string(), z.array(z.string()), z.boolean(), z.number()]), 
+      result: z.enum(["correct", "incorrect", "pending"]), 
+      elapsedMs: z.number(), points: z.number().optional() 
+    }).strict()),
+    eligiblePlayerIds: z.array(z.string()), 
+    buzzQueue: z.array(z.string()), 
+    currentPlayerId: z.string().nullable(), 
+    passCount: z.number().int(),
+    hintVotes: z.record(z.string(), z.array(z.string())), 
+    revealedHintIndexes: z.array(z.number().int()),
   }).strict().nullable(),
-  ledger: z.array(z.object({ id: z.string(), playerId: z.string(), questionId: z.string(), kind: z.enum(["award", "void", "adjustment"]), points: z.number(), voidsEntryId: z.string().optional(), reason: z.string().optional(), createdAt: z.number(), createdBy: z.enum(["engine", "host"]) }).strict()),
-  controls: z.object({ canStart: z.boolean(), canAdvance: z.boolean(), canPause: z.boolean(), canResume: z.boolean(), canCancelQuestion: z.boolean() }).strict(),
+  ledger: z.array(z.object({ 
+    id: z.string(), 
+    playerId: z.string(), 
+    questionId: z.string(), 
+    kind: z.enum(["award", "void", "adjustment"]), 
+    points: z.number(), 
+    voidsEntryId: z.string().optional(), 
+    reason: z.string().optional(), 
+    createdAt: z.number(), 
+    createdBy: z.enum(["engine", "host"]) 
+  }).strict()),
+  controls: z.object({ 
+    canStart: z.boolean(), 
+    canAdvance: z.boolean(), 
+    canPause: z.boolean(), 
+    canResume: z.boolean(), 
+    canCancelQuestion: z.boolean() 
+  }).strict(),
 }).strict();
 export type HostView = z.infer<typeof HostViewSchema>;
