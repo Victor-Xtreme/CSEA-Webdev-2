@@ -3,7 +3,7 @@ import { BuzzConfigSchema, SettingsSchema, TurnConfigSchema } from "./settings.j
 
 export const PromptSchema = z.object({
   text: z.string().min(1).max(10000),
-  image: z.object({ url: z.string().url().startsWith("https://"), description: z.string().min(1).max(1000) }).strict().optional(),
+  image: z.object({ url: z.url().startsWith("https://"), description: z.string().min(1).max(1000) }).strict().optional(),
 }).strict();
 
 const QuestionBase = z.object({
@@ -37,10 +37,10 @@ export const QuestionSchema = z.discriminatedUnion("type", [
   }).strict(),
   QuestionBase.extend({
     type: z.literal("numeric"),
-    correct: z.number().finite(),
+    correct: z.number(),
     tolerance: z.object({
       mode: z.enum(["absolute", "percent"]),
-      value: z.number().finite().min(0)
+      value: z.number().min(0)
     }).strict().optional(),
   }
   ).strict(),
