@@ -2,6 +2,7 @@
   "name": "quizroom",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.24.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

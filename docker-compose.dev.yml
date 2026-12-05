@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:17
+    mem_limit: 1g
     environment:
       POSTGRES_USER: quizroom
       POSTGRES_PASSWORD: quizroom
@@ -13,6 +14,8 @@ services:
       retries: 10
   redis:
     image: redis:7
+    mem_limit: 1g
+    command: ["redis-server", "--maxmemory", "768mb", "--maxmemory-policy", "noeviction"]
     ports: ["6379:6379"]
 volumes:
   pgdata: {}
