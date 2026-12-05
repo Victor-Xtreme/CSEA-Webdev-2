@@ -1,0 +1,10 @@
+{
+  "name": "@quizroom/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@quizroom/schema": "workspace:*",
+    "@quizroom/engine": "workspace:*"
+  }
+}

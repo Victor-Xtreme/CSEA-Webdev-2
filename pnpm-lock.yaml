@@ -1,0 +1,45 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  apps/server:
+    dependencies:
+      '@quizroom/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@quizroom/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+
+  apps/web:
+    dependencies:
+      '@quizroom/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+
+  packages/engine:
+    dependencies:
+      '@quizroom/schema':
+        specifier: workspace:*
+        version: link:../schema
+
+  packages/schema:
+    dependencies:
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+
+packages:
+
+  zod@3.25.76:
+    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
+
+snapshots:
+
+  zod@3.25.76: {}
