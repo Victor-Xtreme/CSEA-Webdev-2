@@ -5,16 +5,28 @@
   "defaults": {
     "timeLimitSec": 20,
     "shuffleOptions": true,
-    "scoring": { "correct": 10, "incorrect": 0, "noAnswer": 0, "speed": { "mode": "none" } },
+    "scoring": {
+      "correct": 10,
+      "incorrect": 0,
+      "noAnswer": 0,
+      "speed": { "mode": "none" }
+    },
     "hintVoting": { "ratio": 0.33, "minVotes": 2 }
   },
   "rounds": [
     {
-      "id": "r1", "title": "Warm-up", "segment": "everyone",
-      "defaults": { "scoring": { "speed": { "mode": "rank", "multipliers": [1, 0.8, 0.6], "rest": 0.5 } } },
+      "id": "r1",
+      "title": "Warm-up",
+      "segment": "everyone",
+      "defaults": {
+        "scoring": {
+          "speed": { "mode": "rank", "multipliers": [1, 0.8, 0.6], "rest": 0.5 }
+        }
+      },
       "questions": [
         {
-          "id": "q1", "type": "mcq",
+          "id": "q1",
+          "type": "mcq",
           "prompt": { "text": "Which planet is the largest?" },
           "options": [
             { "id": "a", "text": "Mars" },
@@ -27,24 +39,58 @@
       ]
     },
     {
-      "id": "r2", "title": "Pass it on", "segment": "roundRobin",
-      "turn": { "order": "sequential", "passTo": ["random", "selected"], "allowCancel": true, "maxPasses": 2, "onAllPassed": "reveal", "onWrong": "pass" },
+      "id": "r2",
+      "title": "Pass it on",
+      "segment": "roundRobin",
+      "turn": {
+        "order": "sequential",
+        "passTo": ["random", "selected"],
+        "allowCancel": true,
+        "maxPasses": 2,
+        "onAllPassed": "reveal",
+        "onWrong": "pass"
+      },
       "defaults": {
-        "scoring": { "correct": 10, "incorrect": -5, "onPass": { "correctDelta": -3, "incorrectDelta": 2, "minCorrect": 1, "maxIncorrect": 0 } }
+        "scoring": {
+          "correct": 10,
+          "incorrect": -5,
+          "onPass": {
+            "correctDelta": -3,
+            "incorrectDelta": 2,
+            "minCorrect": 1,
+            "maxIncorrect": 0
+          }
+        }
       },
       "questions": [
         {
-          "id": "q2", "type": "numeric",
-          "prompt": { "text": "Speed of light in km/s?", "image": { "url": "https://example.com/light.png", "description": "A beam of light" } },
-          "correct": 299792, "tolerance": { "mode": "percent", "value": 1 }
+          "id": "q2",
+          "type": "numeric",
+          "prompt": {
+            "text": "Speed of light in km/s?",
+            "image": {
+              "url": "https://example.com/light.png",
+              "description": "A beam of light"
+            }
+          },
+          "correct": 299792,
+          "tolerance": { "mode": "percent", "value": 1 }
         }
       ]
     },
     {
-      "id": "tb", "title": "Tie-break", "segment": "buzzer", "tiebreak": true,
+      "id": "tb",
+      "title": "Tie-break",
+      "segment": "buzzer",
+      "tiebreak": true,
       "buzz": { "answerWindowSec": 10, "lockoutAfterWrong": true },
       "questions": [
-        { "id": "q3", "type": "trueFalse", "prompt": { "text": "Sound travels faster in water than in air." }, "correct": true }
+        {
+          "id": "q3",
+          "type": "trueFalse",
+          "prompt": { "text": "Sound travels faster in water than in air." },
+          "correct": true
+        }
       ]
     }
   ]

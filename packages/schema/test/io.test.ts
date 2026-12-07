@@ -4,7 +4,11 @@ import { exportQuiz, importQuiz, parseQuizFile } from "../src/quiz/io.js";
 import { resolveQuiz } from "../src/quiz/resolve.js";
 import { MAX_QUIZ_BYTES } from "../src/quiz/validate.js";
 
-const raw = () => readFileSync(new URL("../fixtures/valid/example.json", import.meta.url), "utf8");
+const raw = () =>
+  readFileSync(
+    new URL("../fixtures/valid/example.json", import.meta.url),
+    "utf8",
+  );
 
 describe("export and import", () => {
   it("is byte-stable: export → import → export", () => {
@@ -35,7 +39,10 @@ describe("parseQuizFile never throws", () => {
     ["null", "null"],
     ["an array", "[]"],
     ["missing version", "{}"],
-    ["future version", JSON.stringify({ ...JSON.parse(raw()), schemaVersion: 2 })],
+    [
+      "future version",
+      JSON.stringify({ ...JSON.parse(raw()), schemaVersion: 2 }),
+    ],
     ["oversize", " ".repeat(MAX_QUIZ_BYTES + 1)],
   ])("%s", (_name, source) => {
     const result = parseQuizFile(source);
@@ -49,7 +56,11 @@ describe("parseQuizFile never throws", () => {
     const result = parseQuizFile(JSON.stringify(q));
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.issues.some((i) => i.path.join(".").startsWith("rounds.0.questions.0"))).toBe(true);
+      expect(
+        result.issues.some((i) =>
+          i.path.join(".").startsWith("rounds.0.questions.0"),
+        ),
+      ).toBe(true);
     }
   });
 

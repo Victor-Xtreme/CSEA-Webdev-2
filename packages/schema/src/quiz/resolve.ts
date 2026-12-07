@@ -22,10 +22,14 @@ export type ResolvedSettings = {
 
 // Distributive, so the discriminated unions on `type` and `segment` survive.
 export type ResolvedQuestion = Question extends infer Q
-  ? Q extends unknown ? Omit<Q, "settings"> & { settings: ResolvedSettings } : never
+  ? Q extends unknown
+    ? Omit<Q, "settings"> & { settings: ResolvedSettings }
+    : never
   : never;
 export type ResolvedRound = Round extends infer R
-  ? R extends unknown ? Omit<R, "defaults" | "questions"> & { questions: ResolvedQuestion[] } : never
+  ? R extends unknown
+    ? Omit<R, "defaults" | "questions"> & { questions: ResolvedQuestion[] }
+    : never
   : never;
 export type ResolvedQuiz = Omit<QuizInput, "defaults" | "rules" | "rounds"> & {
   rules: { allowNegativeTotal: boolean };
@@ -39,7 +43,10 @@ export const BUILT_IN: ResolvedSettings = {
   hintVoting: { ratio: 1 / 3, minVotes: 2 },
 };
 
-function mergeScoring(base: ResolvedSettings["scoring"], over?: Scoring): ResolvedSettings["scoring"] {
+function mergeScoring(
+  base: ResolvedSettings["scoring"],
+  over?: Scoring,
+): ResolvedSettings["scoring"] {
   if (!over) return base;
   return {
     correct: over.correct ?? base.correct,
@@ -50,7 +57,10 @@ function mergeScoring(base: ResolvedSettings["scoring"], over?: Scoring): Resolv
   };
 }
 
-function mergeSettings(base: ResolvedSettings, over?: Settings): ResolvedSettings {
+function mergeSettings(
+  base: ResolvedSettings,
+  over?: Settings,
+): ResolvedSettings {
   if (!over) return base;
   return {
     timeLimitSec: over.timeLimitSec ?? base.timeLimitSec,
@@ -63,7 +73,10 @@ function mergeSettings(base: ResolvedSettings, over?: Settings): ResolvedSetting
   };
 }
 
-function resolveQuestion(question: Question, roundSettings: ResolvedSettings): ResolvedQuestion {
+function resolveQuestion(
+  question: Question,
+  roundSettings: ResolvedSettings,
+): ResolvedQuestion {
   const { settings, ...rest } = question;
   return {
     ...rest,
@@ -71,10 +84,16 @@ function resolveQuestion(question: Question, roundSettings: ResolvedSettings): R
   } as ResolvedQuestion;
 }
 
-function resolveRound(round: Round, quizSettings: ResolvedSettings): ResolvedRound {
+function resolveRound(
+  round: Round,
+  quizSettings: ResolvedSettings,
+): ResolvedRound {
   const { defaults, questions, ...rest } = round;
   const roundSettings = mergeSettings(quizSettings, defaults);
-  return { ...rest, questions: questions.map((q) => resolveQuestion(q, roundSettings)) } as ResolvedRound;
+  return {
+    ...rest,
+    questions: questions.map((q) => resolveQuestion(q, roundSettings)),
+  } as ResolvedRound;
 }
 
 /** Layers, lowest to highest: built-in, quiz.defaults, round.defaults, question.settings. */

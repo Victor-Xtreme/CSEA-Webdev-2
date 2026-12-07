@@ -6,7 +6,12 @@ export const PlayerIdSchema = opaqueId;
 export const QuestionIdSchema = opaqueId;
 export const RoundIdSchema = opaqueId;
 export const SessionIdSchema = opaqueId;
-export const RoomCodeSchema = z.string().trim().min(4).max(12).regex(/^[A-Z0-9]+$/i);
+export const RoomCodeSchema = z
+  .string()
+  .trim()
+  .min(4)
+  .max(12)
+  .regex(/^[A-Z0-9]+$/i);
 export const TokenSchema = z.string().min(16).max(512);
 
 export type PlayerId = z.infer<typeof PlayerIdSchema>;

@@ -14,7 +14,12 @@ Quizroom imports and exports UTF-8 JSON. `schemaVersion` is required and is `1` 
   "defaults": {
     "timeLimitSec": 20,
     "shuffleOptions": true,
-    "scoring": { "correct": 10, "incorrect": 0, "noAnswer": 0, "speed": { "mode": "none" } },
+    "scoring": {
+      "correct": 10,
+      "incorrect": 0,
+      "noAnswer": 0,
+      "speed": { "mode": "none" }
+    },
     "hintVoting": { "ratio": 0.33, "minVotes": 2 }
   },
   "rounds": []

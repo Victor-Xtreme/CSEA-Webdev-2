@@ -1,8 +1,16 @@
 import type { PlayerId, QuestionId, RoundId, SessionId } from "../ids.js";
 import type { ResolvedQuiz } from "../quiz/resolve.js";
 
-export type SessionPhase = "lobby" | "question" | "roundReveal" | "leaderboard" | "finished";
-export type QuestionPhase = "answering" | "buzzing" | "buzzAnswering" | "turn" | "judging" | "revealed" | "cancelled";
+export type SessionPhase =
+  "lobby" | "question" | "roundReveal" | "leaderboard" | "finished";
+export type QuestionPhase =
+  | "answering"
+  | "buzzing"
+  | "buzzAnswering"
+  | "turn"
+  | "judging"
+  | "revealed"
+  | "cancelled";
 export type AttemptResult = "correct" | "incorrect" | "pending";
 
 export interface PlayerState {

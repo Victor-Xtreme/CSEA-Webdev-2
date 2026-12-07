@@ -10,9 +10,17 @@ export default defineConfig(
     // web must never see grading logic
     files: ["apps/web/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-imports": ["error", {
-        patterns: [{ group: ["@quizroom/engine", "@quizroom/engine/*"], message: "web must not import engine" }],
-      }],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@quizroom/engine", "@quizroom/engine/*"],
+              message: "web must not import engine",
+            },
+          ],
+        },
+      ],
     },
   },
   {
@@ -20,10 +28,19 @@ export default defineConfig(
     files: ["packages/engine/**/*.ts"],
     ignores: ["packages/engine/**/*.test.ts", "packages/engine/src/test/**"],
     rules: {
-      "no-restricted-imports": ["error", {
-        patterns: [{ group: ["node:*", "fs", "path", "os", "crypto"], message: "engine must not use Node built-ins" }],
-      }],
-      "no-restricted-properties": ["error",
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["node:*", "fs", "path", "os", "crypto"],
+              message: "engine must not use Node built-ins",
+            },
+          ],
+        },
+      ],
+      "no-restricted-properties": [
+        "error",
         { object: "Date", property: "now", message: "inject the clock" },
         { object: "Math", property: "random", message: "inject the RNG" },
       ],
@@ -33,9 +50,17 @@ export default defineConfig(
     // schema depends on zod only
     files: ["packages/schema/**/*.ts"],
     rules: {
-      "no-restricted-imports": ["error", {
-        patterns: [{ group: ["@quizroom/engine", "@quizroom/server"], message: "schema depends on zod only" }],
-      }],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@quizroom/engine", "@quizroom/server"],
+              message: "schema depends on zod only",
+            },
+          ],
+        },
+      ],
     },
   },
 );
