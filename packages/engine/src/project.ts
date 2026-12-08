@@ -1,0 +1,269 @@
+import type {
+  PlayerId,
+  PublicView,
+  PrivatePlayerView,
+  HostView,
+  RevealView,
+  Session,
+} from "@quizroom/schema";
+import { leaderboard } from "./scoring/leaderboard.js";
+import { optionOrder } from "./shuffle.js";
+import type { RandomSource } from "./command.js";
+import { eligibleHintVoters } from "./hints.js";
+
+export type ViewerRole = "host" | "player" | "spectator" | "display";
+export type Projection =
+  | { role: "host"; view: HostView }
+  | { role: "player"; public: PublicView; private: PrivatePlayerView }
+  | { role: "spectator" | "display"; view: PublicView };
+
+function current(session: Session) {
+  const round = session.quiz.rounds[session.currentRoundIndex];
+  const question = round?.questions[session.currentQuestionIndex];
+  return { round, question };
+}
+
+function publicQuestion(session: Session): PublicView["question"] {
+  const { round, question } = current(session);
+  const run = session.questionRun;
+  if (!round || !question || !run) return null;
+  const content = {
+    questionId: question.id,
+    prompt: question.prompt,
+    type: question.type,
+    ...(question.type === "mcq"
+      ? { options: question.options.map(({ id, text }) => ({ id, text })) }
+      : {}),
+    hints: (question.hints ?? []).flatMap((text, index) =>
+      run.revealedHintIndexes.includes(index) ? [{ index, text }] : [],
+    ),
+  };
+  return {
+    phase: run.phase,
+    segmentPhase: run.segmentPhase,
+    index: session.currentQuestionIndex + 1,
+    total: round.questions.length,
+    content,
+    openedAt: run.openedAt,
+    deadlineAt: run.deadlineAt,
+  } as NonNullable<PublicView["question"]>;
+}
+
+export function projectPublic(session: Session): PublicView {
+  const { round, question } = current(session);
+  const rows = leaderboard(
+    session.ledger,
+    Object.values(session.players)
+      .sort((a, b) => a.joinedAt - b.joinedAt)
+      .map((player) => player.id),
+    session.quiz.rules.allowNegativeTotal,
+  );
+  const run = session.questionRun;
+  const view: PublicView = {
+    sessionId: session.id,
+    roomCode: session.roomCode,
+    revision: session.revision,
+    phase: session.phase,
+    round: round
+      ? {
+          id: round.id,
+          title: round.title,
+          index: session.currentRoundIndex + 1,
+          total: session.quiz.rounds.length,
+        }
+      : null,
+    question: publicQuestion(session),
+    players: Object.values(session.players)
+      .sort((a, b) => a.joinedAt - b.joinedAt)
+      .map(({ id, displayName, connected }) => ({
+        id,
+        displayName,
+        connected,
+      })),
+    answeredCount: run ? Object.keys(run.attempts).length : 0,
+    eligibleCount: run?.eligiblePlayerIds.length ?? 0,
+    leaderboard: rows.map((row) => ({
+      playerId: row.playerId,
+      displayName: session.players[row.playerId]?.displayName ?? "Player",
+      points: row.total,
+      rank: row.rank,
+    })),
+  };
+  if (run?.phase === "revealed" && question)
+    view.revealedAnswer = displayAnswer(question);
+  if (session.winnerPlayerId !== undefined)
+    view.winnerPlayerId = session.winnerPlayerId;
+  else if (run?.winnerPlayerId) view.winnerPlayerId = run.winnerPlayerId;
+  return view;
+}
+
+function displayAnswer(
+  question: NonNullable<ReturnType<typeof current>["question"]>,
+): string | string[] | boolean | number {
+  if (question.type === "mcq") return question.correct;
+  if (question.type === "text") return question.accepted[0]!;
+  return question.correct;
+}
+
+export function projectPrivate(
+  session: Session,
+  playerId: PlayerId,
+  random: RandomSource = () => 0,
+): PrivatePlayerView {
+  const run = session.questionRun;
+  const { question, round } = current(session);
+  const attempt = run?.attempts[playerId];
+  const options = question?.type === "mcq" ? question.options : [];
+  const votes = run?.hintVotes ?? {};
+  const voteCounts: Record<string, number> = {};
+  for (const [index, players] of Object.entries(votes))
+    voteCounts[index] = players.length;
+  const result: PrivatePlayerView = {
+    playerId,
+    submitted: Boolean(attempt),
+    result: attempt?.result ?? null,
+    points: attempt?.points ?? null,
+    canAnswer: Boolean(
+      run &&
+      session.phase === "running" &&
+      run.eligiblePlayerIds.includes(playerId) &&
+      !attempt &&
+      ((run.phase === "open" && run.segmentPhase === "answering") ||
+        (run.phase === "open" &&
+          run.segmentPhase === "turn" &&
+          run.currentPlayerId === playerId) ||
+        (run.phase === "open" &&
+          run.segmentPhase === "buzzAnswering" &&
+          run.currentPlayerId === playerId)),
+    ),
+    canBuzz: Boolean(
+      run &&
+      round?.segment === "buzzer" &&
+      session.phase === "running" &&
+      run.phase === "open" &&
+      (run.segmentPhase === "buzzing" || run.segmentPhase === "buzzClaiming") &&
+      run.eligiblePlayerIds.includes(playerId) &&
+      session.players[playerId]?.connected &&
+      !(run.lockedOutPlayerIds ?? []).includes(playerId) &&
+      !run.buzzQueue.includes(playerId),
+    ),
+    canPass: Boolean(
+      run &&
+      round?.segment === "roundRobin" &&
+      session.phase === "running" &&
+      run.phase === "open" &&
+      run.segmentPhase === "turn" &&
+      run.currentPlayerId === playerId &&
+      run.passCount < round.turn.maxPasses &&
+      round.turn.passTo.length > 0,
+    ),
+    canCancelQuestion: Boolean(
+      run &&
+      round?.segment === "roundRobin" &&
+      session.phase === "running" &&
+      run.phase === "open" &&
+      run.segmentPhase === "turn" &&
+      run.currentPlayerId === playerId &&
+      round.turn.allowCancel,
+    ),
+    canVoteHint: Boolean(
+      run &&
+      eligibleHintVoters(session).includes(playerId) &&
+      (question?.hints?.length ?? 0) > run.revealedHintIndexes.length &&
+      !run.hintVotes[run.revealedHintIndexes.length]?.includes(playerId),
+    ),
+    revealedHintIndexes: run?.revealedHintIndexes ?? [],
+    hintVoteCounts: voteCounts,
+  };
+  if (options.length && question?.settings.shuffleOptions)
+    result.optionOrder = optionOrder(options, random);
+  if (round?.segment === "buzzer" && run)
+    result.buzzPosition =
+      run.buzzQueue.indexOf(playerId) >= 0
+        ? run.buzzQueue.indexOf(playerId) + 1
+        : null;
+  if (round?.segment === "roundRobin" && run)
+    result.isCurrentTurn = run.currentPlayerId === playerId;
+  return result;
+}
+
+export function projectHost(session: Session): HostView {
+  const publicView = projectPublic(session);
+  const run = session.questionRun;
+  return {
+    public: publicView,
+    session: {
+      id: session.id,
+      phase: session.phase,
+      currentRoundIndex: session.currentRoundIndex,
+      currentQuestionIndex: session.currentQuestionIndex,
+      revision: session.revision,
+      startedAt: session.startedAt,
+      finishedAt: session.finishedAt,
+    },
+    players: Object.values(session.players),
+    questionRun: run,
+    ledger: session.ledger,
+    controls: {
+      canStart: session.phase === "lobby",
+      canAdvance:
+        session.phase === "running" &&
+        Boolean(run && ["revealed", "cancelled"].includes(run.phase)),
+      canPause: session.phase === "running",
+      canResume: session.phase === "paused",
+      canCancelQuestion: session.phase === "running" && Boolean(run),
+    },
+  };
+}
+
+export function projectReveal(
+  session: Session,
+  now: number,
+): RevealView | null {
+  const run = session.questionRun;
+  const { question } = current(session);
+  if (!run || !question || run.phase !== "revealed") return null;
+  const results = run.eligiblePlayerIds.map((playerId) => {
+    const attempt = run.attempts[playerId];
+    return {
+      playerId,
+      result: attempt?.result ?? ("noAnswer" as const),
+      points:
+        attempt?.points ??
+        session.ledger
+          .filter(
+            (entry) =>
+              entry.questionId === question.id &&
+              entry.playerId === playerId &&
+              !entry.voided,
+          )
+          .reduce((sum, entry) => sum + entry.points, 0),
+      elapsedMs: attempt?.elapsedMs ?? null,
+    };
+  });
+  return {
+    questionId: question.id,
+    answer: displayAnswer(question),
+    results,
+    revealedAt: now,
+  };
+}
+
+export function project(
+  session: Session,
+  role: ViewerRole,
+  playerId?: PlayerId,
+  random?: RandomSource,
+): Projection {
+  if (role === "host") return { role, view: projectHost(session) };
+  if (role === "player") {
+    if (!playerId)
+      throw new Error("playerId is required for a player projection");
+    return {
+      role,
+      public: projectPublic(session),
+      private: projectPrivate(session, playerId, random),
+    };
+  }
+  return { role, view: projectPublic(session) };
+}

@@ -1,16 +1,16 @@
 import type { PlayerId, QuestionId, RoundId, SessionId } from "../ids.js";
 import type { ResolvedQuiz } from "../quiz/resolve.js";
 
-export type SessionPhase =
-  "lobby" | "question" | "roundReveal" | "leaderboard" | "finished";
+export type SessionPhase = "lobby" | "running" | "paused" | "ended";
 export type QuestionPhase =
+  "preparing" | "open" | "closed" | "revealed" | "cancelled";
+export type SegmentPhase =
   | "answering"
   | "buzzing"
+  | "buzzClaiming"
   | "buzzAnswering"
   | "turn"
-  | "judging"
-  | "revealed"
-  | "cancelled";
+  | "judging";
 export type AttemptResult = "correct" | "incorrect" | "pending";
 
 export interface PlayerState {
@@ -34,6 +34,7 @@ export interface QuestionRun {
   roundId: RoundId;
   questionId: QuestionId;
   phase: QuestionPhase;
+  segmentPhase: SegmentPhase | null;
   openedAt: number;
   deadlineAt: number | null;
   attempts: Record<PlayerId, Attempt>;
@@ -43,18 +44,30 @@ export interface QuestionRun {
   passCount: number;
   hintVotes: Record<number, PlayerId[]>;
   revealedHintIndexes: number[];
+  hardDeadlineAt?: number | null;
+  servedPlayerIds?: PlayerId[];
+  lockedOutPlayerIds?: PlayerId[];
+  remainingMs?: number | null;
+  hardRemainingMs?: number | null;
+  buzzClaimDeadlineAt?: number | null;
+  buzzClaimRemainingMs?: number | null;
+  correctRank?: number;
+  winnerPlayerId?: PlayerId | null;
+  isTiebreak?: boolean;
 }
 
 export interface LedgerEntry {
   id: string;
   playerId: PlayerId;
-  questionId: QuestionId;
+  questionId: QuestionId | null;
+  attemptId?: string;
   kind: "award" | "void" | "adjustment";
   points: number;
   voidsEntryId?: string;
   reason?: string;
   createdAt: number;
   createdBy: "engine" | "host";
+  voided: boolean;
 }
 
 export interface Session {
@@ -71,4 +84,9 @@ export interface Session {
   startedAt: number | null;
   finishedAt: number | null;
   revision: number;
+  tieBreakEligiblePlayerIds?: PlayerId[] | null;
+  pauseStartedAt?: number | null;
+  kickedPlayerIds?: PlayerId[];
+  tieBreakStalemate?: boolean;
+  winnerPlayerId?: PlayerId | null;
 }
