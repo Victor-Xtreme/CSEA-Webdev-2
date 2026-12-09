@@ -425,11 +425,7 @@ describe("pure game engine scenarios", () => {
             entry.playerId,
             (totals.get(entry.playerId) ?? 0) + entry.points,
           );
-      const rows = leaderboard(
-        state.ledger,
-        Object.keys(state.players),
-        state.quiz.rules.allowNegativeTotal,
-      );
+      const rows = leaderboard(state.ledger, Object.keys(state.players));
       for (const row of rows)
         expect(row.total).toBe(totals.get(row.playerId) ?? 0);
     }

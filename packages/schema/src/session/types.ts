@@ -42,7 +42,7 @@ export interface QuestionRun {
   buzzQueue: PlayerId[];
   currentPlayerId: PlayerId | null;
   passCount: number;
-  hintVotes: Record<number, PlayerId[]>;
+  hintVotes: Record<string, PlayerId[]>;
   revealedHintIndexes: number[];
   hardDeadlineAt?: number | null;
   servedPlayerIds?: PlayerId[];

@@ -161,10 +161,12 @@ describe("leaderboard", () => {
     ]);
   });
 
-  it("allows negative totals by default and floors them when asked", () => {
+  it("keeps negative totals", () => {
     const ledger = [e("1", "p1", "q1", -5), e("2", "p2", "q1", 3)];
-    expect(leaderboard(ledger, ["p1", "p2"])[1]).toEqual({ playerId: "p1", total: -5, rank: 2 });
-    expect(leaderboard(ledger, ["p1", "p2"], false)[1]).toEqual({ playerId: "p1", total: 0, rank: 2 });
+    expect(leaderboard(ledger, ["p1", "p2"])).toEqual([
+      { playerId: "p2", total: 3, rank: 1 },
+      { playerId: "p1", total: -5, rank: 2 },
+    ]);
   });
 
   it("changes after a cancel", () => {

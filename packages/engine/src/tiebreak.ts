@@ -5,9 +5,8 @@ import type { LedgerLike } from "./scoring/ledger.js";
 export function tiedLeaders(
   ledger: readonly LedgerLike[],
   playerIds: readonly PlayerId[],
-  allowNegativeTotal = true,
 ): PlayerId[] {
-  const rows = leaderboard(ledger, playerIds, allowNegativeTotal);
+  const rows = leaderboard(ledger, playerIds);
   if (rows.length < 2) return [];
   return rows
     .filter((row) => row.total === rows[0]!.total)

@@ -1,5 +1,6 @@
 import type {
   Attempt,
+  ErrorCode,
   LedgerEntry,
   PlayerId,
   QuestionRun,
@@ -7,6 +8,7 @@ import type {
   Session,
 } from "@quizroom/schema";
 import { grade } from "./grading/index.js";
+import type { Answer } from "./grading/types.js";
 import { scoreAttempt, scoreNoAnswer } from "./scoring/points.js";
 import { appendEntries, voidQuestion } from "./scoring/ledger.js";
 import { leaderboard } from "./scoring/leaderboard.js";
@@ -43,7 +45,7 @@ const timeId = (session: Session, purpose: string) =>
 function protocolError(
   effects: Effect[],
   playerId: PlayerId,
-  code: string,
+  code: ErrorCode,
   message: string,
 ) {
   effects.push({ type: "protocolError", playerId, code, message });
@@ -72,21 +74,27 @@ function addLedger(
   });
 }
 
+/** Maps the wire answer to the shape the graders take, or null when the type does not fit the question. */
 function asAnswer(
   question: RuntimeQuestion,
   answer: string | string[] | boolean | number,
-) {
-  if (question.type === "mcq")
-    return {
-      optionIds: Array.isArray(answer)
-        ? answer
+): Answer | null {
+  switch (question.type) {
+    case "mcq":
+      return Array.isArray(answer)
+        ? { optionIds: answer }
         : typeof answer === "string"
-          ? [answer]
-          : [],
-    };
-  if (question.type === "text")
-    return { text: typeof answer === "string" ? answer : "" };
-  return { value: answer };
+          ? { optionIds: [answer] }
+          : null;
+    case "text":
+      return typeof answer === "string" ? { text: answer } : null;
+    case "trueFalse":
+      return typeof answer === "boolean" ? { value: answer } : null;
+    case "numeric":
+      return typeof answer === "number" || typeof answer === "string"
+        ? { value: answer }
+        : null;
+  }
 }
 
 function eligibleAtOpen(
@@ -370,12 +378,19 @@ function addAttempt(
   const run = session.questionRun;
   const question = currentQuestion(session);
   if (!run || !question) return;
+  // Round-robin measures from the start of the current turn (deadlineAt = turn start + limit);
+  // other segments measure from when the question opened (openedAt is shifted on resume).
+  const limitMs = question.settings.timeLimitSec * 1000;
+  const elapsedMs =
+    currentRound(session)?.segment === "roundRobin" && run.deadlineAt !== null
+      ? Math.max(0, limitMs - Math.max(0, run.deadlineAt - now))
+      : Math.max(0, now - run.openedAt);
   const attempt: Attempt = {
     playerId,
     submittedAt: now,
     answer: raw,
     result,
-    elapsedMs: Math.max(0, now - run.openedAt),
+    elapsedMs,
     ...(points !== undefined ? { points } : {}),
   };
   run.attempts[playerId] = attempt;
@@ -538,11 +553,7 @@ function nextQuestion(
     const ids = Object.values(session.players)
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((p) => p.id);
-    const rows = leaderboard(
-      session.ledger,
-      ids,
-      session.quiz.rules.allowNegativeTotal,
-    );
+    const rows = leaderboard(session.ledger, ids);
     const tied =
       rows.length > 1
         ? rows
@@ -592,6 +603,7 @@ export function reduce(
   switch (command.type) {
     case "player.join": {
       if (session.phase !== "lobby") break;
+      if ((session.kickedPlayerIds ?? []).includes(command.playerId)) break;
       const existing = session.players[command.playerId];
       session.players[command.playerId] = existing
         ? {
@@ -698,6 +710,8 @@ export function reduce(
       if (session.phase !== "paused") break;
       session.phase = "running";
       const active = run();
+      if (active && session.pauseStartedAt != null)
+        active.openedAt += Math.max(0, now - session.pauseStartedAt);
       if (active?.remainingMs !== null && active?.remainingMs !== undefined) {
         active.deadlineAt = now + active.remainingMs;
         if (round()?.segment === "buzzer") {
@@ -817,7 +831,8 @@ export function reduce(
         );
         break;
       }
-      const verdict = grade(q, asAnswer(q, command.answer) as never);
+      const parsedAnswer = asAnswer(q, command.answer);
+      const verdict = parsedAnswer ? grade(q, parsedAnswer) : "invalid";
       if (verdict === "invalid") {
         protocolError(
           effects,
@@ -1006,6 +1021,7 @@ export function reduce(
       if (
         !active ||
         !q?.hints ||
+        command.hintIndex >= q.hints.length ||
         command.hintIndex !== active.revealedHintIndexes.length ||
         !eligibleHintVoters(session).includes(command.playerId)
       )
@@ -1034,6 +1050,7 @@ export function reduce(
       const q = question();
       if (!active || !q?.hints) break;
       const index = command.hintIndex ?? active.revealedHintIndexes.length;
+      if (index >= q.hints.length) break;
       if (revealHint(active, index)) {
         effects.push({
           type: "broadcast",

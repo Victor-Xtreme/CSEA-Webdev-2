@@ -8,12 +8,14 @@ export const ErrorCodeSchema = z.enum([
   "ROOM_FULL",
   "ROOM_CLOSED",
   "ALREADY_SUBMITTED",
+  "INVALID_ANSWER",
   "NOT_ACCEPTING_ANSWERS",
   "INVALID_PHASE",
   "RATE_LIMITED",
   "CONFLICT",
   "INTERNAL",
 ]);
+export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 export const ProtocolErrorSchema = z
   .object({
     code: ErrorCodeSchema,

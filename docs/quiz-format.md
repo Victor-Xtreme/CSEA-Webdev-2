@@ -10,7 +10,6 @@ Quizroom imports and exports UTF-8 JSON. `schemaVersion` is required and is `1` 
   "title": "Friday Night Quiz",
   "description": "Optional description",
   "language": "en",
-  "rules": { "allowNegativeTotal": true },
   "defaults": {
     "timeLimitSec": 20,
     "shuffleOptions": true,

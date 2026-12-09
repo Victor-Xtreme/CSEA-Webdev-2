@@ -33,6 +33,6 @@ The server must derive role and player identity from the authenticated connectio
 
 Public views contain only shared information. Correct answers, unrevealed hints, and per-player answer content must not be placed in a public view. Private views carry the recipient's answer state, option ordering and eligibility. Host views may include all attempts and the ledger. Reveal views are emitted only after the answer is closed or a host action permits disclosure. Each view includes a session `revision`; consumers should ignore older revisions.
 
-Errors use stable codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROOM_FULL`, `ROOM_CLOSED`, `ALREADY_SUBMITTED`, `NOT_ACCEPTING_ANSWERS`, `INVALID_PHASE`, `RATE_LIMITED`, `CONFLICT`, and `INTERNAL`. Human-readable messages may change; clients should branch on `code`.
+Errors use stable codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROOM_FULL`, `ROOM_CLOSED`, `ALREADY_SUBMITTED`, `INVALID_ANSWER`, `NOT_ACCEPTING_ANSWERS`, `INVALID_PHASE`, `RATE_LIMITED`, `CONFLICT`, and `INTERNAL`. Human-readable messages may change; clients should branch on `code`.
 
 Socket.IO acknowledgements may wrap a correlated response, but they must carry the same `requestId` semantics. Reconnect is identity based: tokens bind a player, while sockets are disposable.

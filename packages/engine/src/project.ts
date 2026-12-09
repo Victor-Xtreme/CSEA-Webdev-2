@@ -7,7 +7,7 @@ import type {
   Session,
 } from "@quizroom/schema";
 import { leaderboard } from "./scoring/leaderboard.js";
-import { optionOrder } from "./shuffle.js";
+import { createSeededRandom, optionOrder, playerSeed } from "./shuffle.js";
 import type { RandomSource } from "./command.js";
 import { eligibleHintVoters } from "./hints.js";
 
@@ -56,7 +56,6 @@ export function projectPublic(session: Session): PublicView {
     Object.values(session.players)
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((player) => player.id),
-    session.quiz.rules.allowNegativeTotal,
   );
   const run = session.questionRun;
   const view: PublicView = {
@@ -108,7 +107,7 @@ function displayAnswer(
 export function projectPrivate(
   session: Session,
   playerId: PlayerId,
-  random: RandomSource = () => 0,
+  random?: RandomSource,
 ): PrivatePlayerView {
   const run = session.questionRun;
   const { question, round } = current(session);
@@ -176,7 +175,11 @@ export function projectPrivate(
     hintVoteCounts: voteCounts,
   };
   if (options.length && question?.settings.shuffleOptions)
-    result.optionOrder = optionOrder(options, random);
+    result.optionOrder = optionOrder(
+      options,
+      // Default: a stable per-player stream, so a reconnecting player sees the same order.
+      random ?? createSeededRandom(playerSeed(question.id, playerId, session.id)),
+    );
   if (round?.segment === "buzzer" && run)
     result.buzzPosition =
       run.buzzQueue.indexOf(playerId) >= 0

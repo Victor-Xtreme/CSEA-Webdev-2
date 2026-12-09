@@ -1,4 +1,4 @@
-import type { PlayerId, QuestionId } from "@quizroom/schema";
+import type { ErrorCode, PlayerId, QuestionId } from "@quizroom/schema";
 
 export type Command =
   | { type: "player.join"; playerId: PlayerId; displayName: string }
@@ -55,7 +55,7 @@ export type Effect =
   | {
       type: "protocolError";
       playerId: PlayerId;
-      code: string;
+      code: ErrorCode;
       message: string;
     };
 

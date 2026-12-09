@@ -31,8 +31,7 @@ export type ResolvedRound = Round extends infer R
     ? Omit<R, "defaults" | "questions"> & { questions: ResolvedQuestion[] }
     : never
   : never;
-export type ResolvedQuiz = Omit<QuizInput, "defaults" | "rules" | "rounds"> & {
-  rules: { allowNegativeTotal: boolean };
+export type ResolvedQuiz = Omit<QuizInput, "defaults" | "rounds"> & {
   rounds: ResolvedRound[];
 };
 
@@ -99,11 +98,10 @@ function resolveRound(
 /** Layers, lowest to highest: built-in, quiz.defaults, round.defaults, question.settings. */
 export function resolveQuiz(quiz: QuizInput): ResolvedQuiz {
   const src = structuredClone(quiz); // the resolved copy shares nothing with the input
-  const { defaults, rules, rounds, ...rest } = src;
+  const { defaults, rounds, ...rest } = src;
   const quizSettings = mergeSettings(BUILT_IN, defaults);
   return {
     ...rest,
-    rules: { allowNegativeTotal: rules?.allowNegativeTotal ?? true },
     rounds: rounds.map((round) => resolveRound(round, quizSettings)),
   };
 }

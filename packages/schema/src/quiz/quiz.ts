@@ -65,7 +65,6 @@ export const QuizSchema = z.object({
   title: z.string().min(1).max(300),
   description: z.string().max(10000).optional(),
   language: z.string().min(2).max(35).optional(),
-  rules: z.object({ allowNegativeTotal: z.boolean().optional() }).strict().optional(),
   defaults: SettingsSchema.optional(),
   rounds: z.array(RoundSchema).min(1).max(100),
 }).strict();

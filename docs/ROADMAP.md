@@ -298,7 +298,6 @@ export type Quiz = {
   title: string;
   description?: string;
   language?: string;                 // BCP-47, informational
-  rules?: { allowNegativeTotal?: boolean };   // default true
   defaults?: Settings;               // quiz-level defaults
   rounds: Round[];                   // at least one
 };
@@ -411,7 +410,6 @@ export type Question =
 {
   "schemaVersion": 1,
   "title": "Friday Night Quiz",
-  "rules": { "allowNegativeTotal": true },
   "defaults": {
     "timeLimitSec": 20,
     "shuffleOptions": true,
@@ -457,7 +455,7 @@ export type Question =
 }
 ```
 
-Changes since the earlier sketch: `unit` removed from numeric; `hints` defaults renamed `hintVoting` (so it no longer collides with a question's `hints` array); added `shuffleOptions`, `pinned`, `rules.allowNegativeTotal`, and `onWrong` on round-robin turns.
+Changes since the earlier sketch: `unit` removed from numeric; `hints` defaults renamed `hintVoting` (so it no longer collides with a question's `hints` array); added `shuffleOptions`, `pinned` and `onWrong` on round-robin turns. There is no `rules` block: totals are never floored.
 
 ### 6.2 Inheritance resolution
 
@@ -544,7 +542,7 @@ export type LedgerEntry = {
 };
 ```
 
-Leaderboard total = sum of non-voided ledger entries per player, floored at 0 only if `rules.allowNegativeTotal` is false.
+Leaderboard total = the plain sum of non-voided ledger entries per player. There is no floor: a total can go negative.
 
 ### 6.4 Database (Postgres)
 
@@ -951,7 +949,7 @@ Two tests are non-negotiable because they protect the core promises:
 | 3 | Host identity | Anonymous device token in the MVP, with export and import as backup; accounts later |
 | 4 | Socket.IO vs raw `ws` | **Socket.IO**; raw `ws` is more work but shows more low-level socket handling |
 | 5 | Round-robin wrong answer | Penalty, then the question **passes** on (`onWrong: "pass"`); `"close"` ends the question instead |
-| 6 | Can a total go below zero | **Yes**, configurable with `rules.allowNegativeTotal` |
+| 6 | Can a total go below zero | **Yes**, always. No floor and no setting |
 | 7 | Hint vote denominator | Online players who can still answer, with the `min(eligible, …)` guard |
 | 8 | Project name and package scope | `quizroom` / `@quizroom/*` |
 
