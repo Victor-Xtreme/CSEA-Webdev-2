@@ -25,7 +25,8 @@ export interface RoomConnection {
   syncClock(): void;
 }
 
-const serverUrl = () => import.meta.env.VITE_SERVER_URL || window.location.origin;
+const viteEnvironment = (import.meta as ImportMeta & { env: { VITE_SERVER_URL?: string } }).env;
+const serverUrl = () => viteEnvironment.VITE_SERVER_URL || window.location.origin;
 
 export function createRoomConnection(options: RoomConnectionOptions): RoomConnection {
   const roomCode = options.roomCode.trim().toUpperCase();
