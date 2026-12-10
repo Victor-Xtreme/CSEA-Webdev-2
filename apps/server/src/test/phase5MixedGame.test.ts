@@ -80,12 +80,14 @@ describe("Phase 5 mixed-game flow", () => {
     const secondStore = createRoomStore();
     const host = createRoomConnection({ roomCode, role: "host", hostToken, serverUrl, store: hostStore });
     const display = createRoomConnection({ roomCode, role: "display", serverUrl, store: displayStore });
-    const first = createRoomConnection({ roomCode, role: "player", displayName: "First", serverUrl, store: firstStore });
-    const second = createRoomConnection({ roomCode, role: "player", displayName: "Second", serverUrl, store: secondStore });
+    // Each simulated player is a separate browser profile; don't share the test window's resume token.
+    const first = createRoomConnection({ roomCode, role: "player", displayName: "First", resumeToken: "", serverUrl, store: firstStore });
+    const second = createRoomConnection({ roomCode, role: "player", displayName: "Second", resumeToken: "", serverUrl, store: secondStore });
     connections.push(host, display, first, second);
     await waitUntil(() => Boolean(hostStore.getState().hostView && firstStore.getState().playerId && secondStore.getState().playerId), "Host, display, and players did not join");
     const firstId = firstStore.getState().playerId!;
     const secondId = secondStore.getState().playerId!;
+    expect(firstId).not.toBe(secondId);
 
     async function synchronizedHostRevision() {
       await waitUntil(() => hostStore.getState().hostView?.session.revision === activeRoom.session.revision, "Host view is behind the room");
@@ -155,10 +157,17 @@ describe("Phase 5 mixed-game flow", () => {
     await waitUntil(() => activeRoom.session.questionRun?.currentPlayerId === targetPlayerId, "Selected pass did not change the turn");
     await answer(targetClient, "turn-question", true);
     await waitForQuestion("turn-question", "revealed");
+    await waitUntil(() => hostStore.getState().hostView?.questionRun?.questionId === "turn-question" && hostStore.getState().hostView?.questionRun?.phase === "revealed" && hostStore.getState().hostView?.session.revision === activeRoom.session.revision, "Host view did not receive the completed round-robin question");
+    expect(activeRoom.session.players[firstId]).toBeDefined();
+    expect(activeRoom.session.players[secondId]).toBeDefined();
+    expect(activeRoom.session.kickedPlayerIds ?? []).not.toContain(firstId);
+    expect(activeRoom.session.kickedPlayerIds ?? []).not.toContain(secondId);
+    const preTiebreakTotals = [firstId, secondId].map((playerId) => activeRoom.session.ledger.filter((entry) => entry.playerId === playerId && !entry.voided).reduce((sum, entry) => sum + entry.points, 0));
+    expect(preTiebreakTotals).toEqual([30, 30]);
 
     await hostCommand("advance");
     await waitUntil(() => activeRoom.session.phase === "ended" || activeRoom.session.questionRun?.questionId === "buzz-question", "Next question did not resolve");
-    if (activeRoom.session.phase === "ended") throw new Error(`Game ended before tie-break: ${JSON.stringify({ rounds: activeRoom.session.quiz.rounds.map((round) => ({ id: round.id, segment: round.segment, tiebreak: round.tiebreak })), totals: [firstId, secondId].map((playerId) => activeRoom.session.ledger.filter((entry) => entry.playerId === playerId && !entry.voided).reduce((sum, entry) => sum + entry.points, 0)), tieBreakEligiblePlayerIds: activeRoom.session.tieBreakEligiblePlayerIds, tieBreakStalemate: activeRoom.session.tieBreakStalemate, currentQuestionRun: activeRoom.session.questionRun })}`);
+    if (activeRoom.session.phase === "ended") throw new Error(`Game ended before tie-break: ${JSON.stringify({ rounds: activeRoom.session.quiz.rounds.map((round) => ({ id: round.id, segment: round.segment, tiebreak: round.tiebreak })), players: Object.keys(activeRoom.session.players), kickedPlayerIds: activeRoom.session.kickedPlayerIds, totals: [firstId, secondId].map((playerId) => activeRoom.session.ledger.filter((entry) => entry.playerId === playerId && !entry.voided).reduce((sum, entry) => sum + entry.points, 0)), tieBreakEligiblePlayerIds: activeRoom.session.tieBreakEligiblePlayerIds, tieBreakStalemate: activeRoom.session.tieBreakStalemate, currentQuestionRun: activeRoom.session.questionRun })}`);
     await waitUntil(() => activeRoom.session.questionRun?.isTiebreak === true, "Buzzer round was not marked as a tie-break");
     expect([firstId, secondId].map((playerId) => activeRoom.session.ledger.filter((entry) => entry.playerId === playerId && !entry.voided).reduce((sum, entry) => sum + entry.points, 0))).toEqual([30, 30]);
     await waitUntil(() => displayStore.getState().publicView?.question?.tiebreak === true, "Projector did not show the tie-break state");
@@ -176,6 +185,7 @@ describe("Phase 5 mixed-game flow", () => {
     expect(activeRoom.session.winnerPlayerId).toBe(secondId);
     expect(activeRoom.session.ledger.filter((entry) => entry.playerId === firstId && !entry.voided).reduce((sum, entry) => sum + entry.points, 0)).toBe(30);
     expect(activeRoom.session.ledger.filter((entry) => entry.playerId === secondId && !entry.voided).reduce((sum, entry) => sum + entry.points, 0)).toBe(40);
+    await waitUntil(() => displayStore.getState().publicView?.phase === "ended" && displayStore.getState().publicView?.winnerPlayerId === secondId, "Display did not receive the final tie-break result");
     expect(displayStore.getState().publicView).toMatchObject({ phase: "ended", winnerPlayerId: secondId });
     expect(displayStore.getState().hostView).toBeUndefined();
     expect(displayStore.getState().privateView).toBeUndefined();
