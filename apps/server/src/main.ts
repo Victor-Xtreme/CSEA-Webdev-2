@@ -7,13 +7,15 @@ import { activePlayers, projectHost, projectPublic } from "@quizroom/engine";
 import {
   ClientMessageSchema,
   ServerMessageSchema,
-  validateQuiz,
   type ClientMessage,
   type ErrorCode,
   type ServerMessage,
 } from "@quizroom/schema";
 import { createEffectRunner } from "./effects/runEffects.js";
 import { HostAuth } from "./http/plugins/hostAuth.js";
+import { registerQuizRoutes } from "./http/routes/quizzes.js";
+import { registerRoomRoutes } from "./http/routes/rooms.js";
+import { registerSessionRoutes } from "./http/routes/sessions.js";
 import { healthResponse } from "./http/routes/health.js";
 import { config } from "./config.js";
 import { logger } from "./observability/logger.js";
@@ -35,6 +37,9 @@ import { SocketHub } from "./realtime/socketHub.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import { SystemScheduler } from "./rooms/scheduler.js";
 import { MemoryRoomStore } from "./store/types.js";
+import { MemoryServerRepository, type ServerRepository } from "./store/repository.js";
+import { openDatabase } from "./db/client.js";
+import { PostgresRepository } from "./store/postgresRepository.js";
 
 type Ack = (result: unknown) => void;
 type SocketDispatchResult =
@@ -82,7 +87,8 @@ export interface QuizroomServer {
   close(): Promise<void>;
 }
 
-export function createApplication(): QuizroomServer {
+export function createApplication(options: { repository?: ServerRepository } = {}): QuizroomServer {
+  const repository = options.repository ?? new MemoryServerRepository();
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
   const io = new SocketIOServer(app.server, {
     maxHttpBufferSize: 64 * 1024,
@@ -91,7 +97,7 @@ export function createApplication(): QuizroomServer {
   const scheduler = new SystemScheduler();
   const store = new MemoryRoomStore();
   const hub = new SocketHub(io);
-  const hostAuth = new HostAuth();
+  const hostAuth = new HostAuth(repository);
   const resumeTokens = new ResumeTokens();
   const limiter = new RateLimiter(
     config.rateLimitMax,
@@ -110,31 +116,13 @@ export function createApplication(): QuizroomServer {
   app.get("/metrics", async () => ({
     ...metrics.snapshot(rooms.list().length, io.engine.clientsCount),
   }));
-  app.post<{ Body: unknown }>("/api/rooms", async (request, reply) => {
-    const parsed = validateQuiz(request.body);
-    if (!parsed.success)
-      return reply.code(400).send({
-        error: "invalid_quiz",
-        issues: parsed.error.issues.map(({ path, message }) => ({
-          path,
-          message,
-        })),
-      });
-    const { hostId, token } = hostAuth.create();
-    try {
-      const session = await rooms.create(parsed.data, hostId);
-      return reply.code(201).send({
-        roomCode: session.roomCode,
-        sessionId: session.id,
-        hostToken: token,
-      });
-    } catch (error) {
-      logger.error("room creation failed", {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return reply.code(500).send({ error: "room_creation_failed" });
-    }
+  app.post("/api/hosts", async (_request, reply) => {
+    const { hostId, token } = await hostAuth.create();
+    return reply.code(201).send({ hostId, hostToken: token });
   });
+  registerQuizRoutes(app, repository, hostAuth);
+  registerRoomRoutes(app, rooms, repository, hostAuth);
+  registerSessionRoutes(app, repository, hostAuth);
 
   const metrics = {
     snapshot: (roomCount: number, socketCount: number) => ({
@@ -143,7 +131,7 @@ export function createApplication(): QuizroomServer {
     }),
   };
 
-  io.on("connection", (socket) => {
+  io.on("connection", async (socket) => {
     let state: SocketState | undefined;
     const auth = socket.handshake.auth as Record<string, unknown>;
     const hostCode = typeof auth.roomCode === "string" ? auth.roomCode : "";
@@ -151,7 +139,7 @@ export function createApplication(): QuizroomServer {
 
     if (hostCode && hostToken) {
       const room = rooms.get(hostCode);
-      const hostId = hostAuth.resolve(hostToken);
+      const hostId = await hostAuth.resolve(hostToken);
       if (!room || !hostId || rooms.hostFor(hostCode) !== hostId) {
         socket.disconnect(true);
         return;
@@ -431,6 +419,7 @@ export function createApplication(): QuizroomServer {
       scheduler.close();
       await io.close();
       await app.close();
+      await repository.close();
     },
   };
 }
@@ -439,7 +428,8 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-  const server = createApplication();
+  const database = openDatabase(config.databaseUrl);
+  const server = createApplication({ repository: new PostgresRepository(database) });
   await server.app.listen({ host: config.host, port: config.port });
   logger.info("server listening", { host: config.host, port: config.port });
   const shutdown = async () => {

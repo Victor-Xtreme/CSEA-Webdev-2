@@ -824,14 +824,14 @@ Build in this order, each with scenario tests on the fake clock:
 
 ### Phase 3 — Server core (`apps/server`)
 
-In progress: the serialized room actor, in-memory room manager/store, Fastify and Socket.IO gateway, host-token authentication, player join/rejoin, effect-to-view runner, rate limiter, timer scheduler, and health endpoint are implemented. Durable persistence, quiz CRUD/export routes, and end-to-end simulation remain.
+In progress: the serialized room actor, in-memory room manager/store, Fastify and Socket.IO gateway, host-token authentication, player join/rejoin, effect-to-view runner, rate limiter, timer scheduler, health endpoint, PostgreSQL schema/repository, and quiz/session REST routes are implemented. Hosts, quizzes, and session metadata are persisted; player history flushing and end-to-end simulation remain.
 
 - **Effect runner** (`effects/runEffects.ts`): turns the engine's four broadcast effects into projections (section 6.6), runs timers through the scheduler, and persists. It is the only place that knows which socket gets which view.
 - Config, logger, Fastify, Socket.IO gateway, channels (`public`, `host`, `player:{id}`).
 - `Room` actor (serial queue + engine + effect runner), `RoomManager`, room codes, scheduler, in-memory store behind `RoomStore`.
 - Handlers for join and rejoin by token, answer, buzz, pass, hint vote, and all host commands.
 - Time sync, rate limiting, input size limits.
-- Postgres via Drizzle for hosts and quizzes; REST endpoints for quiz CRUD, import and export; `POST /api/rooms`.
+- Postgres via Drizzle for hosts, quizzes, and session metadata; REST endpoints for quiz CRUD, import and export, host auth, room creation/lookup, and session history.
 - `scripts/simulate-game.ts`: bot clients that play a full game.
 
 **Exit:** 50 bots play a full `everyone` game against one server with correct scores; killing and reconnecting bots mid-question does not disturb the game; two concurrent rooms stay isolated.

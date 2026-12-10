@@ -1,0 +1,100 @@
+import type { Quiz, ResolvedQuiz } from "@quizroom/schema";
+import { randomUUID } from "node:crypto";
+
+export interface QuizRecord {
+  id: string;
+  hostId: string;
+  title: string;
+  schemaVersion: number;
+  definition: Quiz;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SessionRecord {
+  id: string;
+  quizId: string | null;
+  hostId: string;
+  roomCode: string;
+  quizSnapshot: ResolvedQuiz;
+  status: string;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface ServerRepository {
+  createHost(id: string, tokenHash: string): Promise<void>;
+  findHostByTokenHash(tokenHash: string): Promise<string | undefined>;
+  createQuiz(hostId: string, definition: Quiz): Promise<QuizRecord>;
+  listQuizzes(hostId: string): Promise<QuizRecord[]>;
+  getQuiz(hostId: string, quizId: string): Promise<QuizRecord | undefined>;
+  updateQuiz(hostId: string, quizId: string, definition: Quiz): Promise<QuizRecord | undefined>;
+  deleteQuiz(hostId: string, quizId: string): Promise<boolean>;
+  createSession(record: SessionRecord): Promise<void>;
+  listSessions(hostId: string): Promise<SessionRecord[]>;
+  getSession(hostId: string, sessionId: string): Promise<SessionRecord | undefined>;
+  close(): Promise<void>;
+}
+
+export class MemoryServerRepository implements ServerRepository {
+  readonly hosts = new Map<string, string>();
+  readonly quizzes = new Map<string, QuizRecord>();
+  readonly sessions = new Map<string, SessionRecord>();
+
+  async createHost(id: string, tokenHash: string) {
+    this.hosts.set(tokenHash, id);
+  }
+
+  async findHostByTokenHash(tokenHash: string) {
+    return this.hosts.get(tokenHash);
+  }
+
+  async createQuiz(hostId: string, definition: Quiz) {
+    const now = new Date();
+    const record: QuizRecord = {
+      id: randomUUID(), hostId, title: definition.title,
+      schemaVersion: definition.schemaVersion, definition: structuredClone(definition),
+      createdAt: now, updatedAt: now,
+    };
+    this.quizzes.set(record.id, record);
+    return record;
+  }
+
+  async listQuizzes(hostId: string) {
+    return [...this.quizzes.values()].filter((quiz) => quiz.hostId === hostId);
+  }
+
+  async getQuiz(hostId: string, quizId: string) {
+    const quiz = this.quizzes.get(quizId);
+    return quiz?.hostId === hostId ? quiz : undefined;
+  }
+
+  async updateQuiz(hostId: string, quizId: string, definition: Quiz) {
+    const existing = await this.getQuiz(hostId, quizId);
+    if (!existing) return undefined;
+    const record = { ...existing, title: definition.title, schemaVersion: definition.schemaVersion, definition: structuredClone(definition), updatedAt: new Date() };
+    this.quizzes.set(quizId, record);
+    return record;
+  }
+
+  async deleteQuiz(hostId: string, quizId: string) {
+    if (!(await this.getQuiz(hostId, quizId))) return false;
+    return this.quizzes.delete(quizId);
+  }
+
+  async createSession(record: SessionRecord) {
+    this.sessions.set(record.id, structuredClone(record));
+  }
+
+  async listSessions(hostId: string) {
+    return [...this.sessions.values()].filter((session) => session.hostId === hostId);
+  }
+
+  async getSession(hostId: string, sessionId: string) {
+    const session = this.sessions.get(sessionId);
+    return session?.hostId === hostId ? session : undefined;
+  }
+
+  async close() {}
+}
