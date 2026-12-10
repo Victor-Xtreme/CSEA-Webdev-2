@@ -12,11 +12,3 @@ export function tiedLeaders(
     .filter((row) => row.total === rows[0]!.total)
     .map((row) => row.playerId);
 }
-
-export function eligibleTiebreakPlayers(
-  tied: readonly PlayerId[],
-  connected: readonly PlayerId[],
-): PlayerId[] {
-  const online = new Set(connected);
-  return tied.filter((id) => online.has(id));
-}

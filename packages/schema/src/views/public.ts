@@ -30,6 +30,38 @@ export const PublicViewSchema = z
           .nullable(),
         index: z.number().int(),
         total: z.number().int(),
+        /** Which kind of round this question belongs to. */
+        segment: z.enum(["everyone", "buzzer", "roundRobin"]),
+        /** True for a tie-break question. */
+        tiebreak: z.boolean(),
+        /** Base points at stake right now: for a round-robin question this reflects the current pass depth. */
+        // Named ifCorrect / ifIncorrect so no public key is ever called "correct" (the leak test looks for that).
+        stakes: z.object({ ifCorrect: z.number(), ifIncorrect: z.number() }).strict(),
+        /** Round-robin only: whose turn it is. */
+        turn: z
+          .object({
+            playerId: z.string(),
+            passCount: z.number().int().nonnegative(),
+            maxPasses: z.number().int().nonnegative(),
+          })
+          .strict()
+          .nullable(),
+        /** Buzzer only: who has the floor, and who is locked out of this question. */
+        buzz: z
+          .object({
+            claimedBy: z.string().nullable(),
+            lockedOut: z.array(z.string()),
+          })
+          .strict()
+          .nullable(),
+        /** Authored hints, votes so far for the next one, and votes needed to reveal it. */
+        hintProgress: z
+          .object({
+            total: z.number().int().nonnegative(),
+            votes: z.number().int().nonnegative(),
+            needed: z.number().int().nonnegative(),
+          })
+          .strict(),
         content: z
           .object({
             questionId: z.string(),
@@ -66,6 +98,7 @@ export const PublicViewSchema = z
             ),
           })
           .strict(),
+        /** When answers are accepted from. Later than "now" while an image question is loading. */
         openedAt: z.number(),
         deadlineAt: z.number().nullable(),
       })

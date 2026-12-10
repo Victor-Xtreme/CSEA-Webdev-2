@@ -1,13 +1,22 @@
 import { z } from "zod";
 
-const message = <T extends string>(type: T, data: z.ZodTypeAny) =>
+/** Typed envelope: `data` keeps its own schema type, so handlers get precise payload types. */
+const message = <T extends string, D extends z.ZodType>(type: T, data: D) =>
   z
     .object({
       type: z.literal(type),
-      requestId: z.string().uuid().optional(),
+      requestId: z.uuid().optional(),
       data,
     })
     .strict();
+
+/**
+ * Every message about the question in play names that question, so a message that arrives late
+ * (a slow connection, a resend after reconnecting) is refused with STALE_QUESTION instead of
+ * landing on the next question.
+ */
+const questionId = z.string().min(1).max(128);
+const playerId = z.string().min(1).max(128);
 
 export const ClientMessageSchema = z.discriminatedUnion("type", [
   message(
@@ -21,33 +30,32 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
       })
       .strict(),
   ),
-  message(
-    "room.resume",
-    z.object({ resumeToken: z.string().min(16) }).strict(),
-  ),
+  message("room.resume", z.object({ resumeToken: z.string().min(16) }).strict()),
+
+  // ---- player ----
   message(
     "player.answer",
     z
       .object({
-        answer: z.union([
-          z.string(),
-          z.array(z.string()),
-          z.boolean(),
-          z.number().finite(),
-        ]),
+        questionId,
+        answer: z.union([z.string(), z.array(z.string()), z.boolean(), z.number().finite()]),
       })
       .strict(),
   ),
-  message("player.buzz", z.object({}).strict()),
+  message("player.buzz", z.object({ questionId }).strict()),
   message(
     "player.hintVote",
-    z.object({ hintIndex: z.number().int().min(0) }).strict(),
+    z.object({ questionId, hintIndex: z.number().int().min(0) }).strict(),
   ),
+  // Round-robin: hand the question to a chosen player, or omit the target to pass it to a random one.
   message(
-    "player.turnPass",
-    z.object({ targetPlayerId: z.string().optional() }).strict(),
+    "player.pass",
+    z.object({ questionId, targetPlayerId: playerId.optional() }).strict(),
   ),
-  message("player.turnCancel", z.object({}).strict()),
+  // Round-robin: cancel the question, when the round allows it.
+  message("player.cancelTurn", z.object({ questionId }).strict()),
+
+  // ---- host ----
   message(
     "host.createRoom",
     z.object({ quiz: z.unknown(), roomCode: z.string().optional() }).strict(),
@@ -56,51 +64,60 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     "host.command",
     z
       .object({
-        command: z.enum([
-          "start",
-          "advance",
-          "pause",
-          "resume",
-          "end",
-          "cancelQuestion",
-        ]),
+        command: z.enum(["start", "advance", "pause", "resume", "end", "cancelQuestion"]),
+        // Names the question a command is meant for. Required for cancelQuestion in practice.
+        questionId: questionId.optional(),
         expectedRevision: z.number().int().optional(),
       })
       .strict(),
   ),
   message(
     "host.kickPlayer",
-    z
-      .object({ playerId: z.string(), reason: z.string().max(200).optional() })
-      .strict(),
+    z.object({ playerId, reason: z.string().max(200).optional() }).strict(),
   ),
   message(
     "host.judgeAnswer",
     z
       .object({
-        playerId: z.string(),
+        playerId,
+        questionId: questionId.optional(),
         correct: z.boolean(),
         expectedRevision: z.number().int().optional(),
       })
       .strict(),
   ),
+  // Manual correction to a player's total. Appends a ledger entry; nothing is rewritten.
   message(
-    "host.hintReveal",
-    z.object({ hintIndex: z.number().int().min(0).optional() }).strict(),
-  ),
-  message(
-    "host.scoreAdjust",
+    "host.adjustScore",
     z
       .object({
-        playerId: z.string(),
-        points: z.number(),
+        playerId,
+        points: z.number().finite(),
         reason: z.string().min(1).max(200),
+        expectedRevision: z.number().int().optional(),
       })
       .strict(),
   ),
+  // Reveal the next hint (or a given one) without waiting for the vote.
+  message(
+    "host.revealHint",
+    z
+      .object({
+        questionId: questionId.optional(),
+        hintIndex: z.number().int().min(0).optional(),
+        expectedRevision: z.number().int().optional(),
+      })
+      .strict(),
+  ),
+  // Settle a tie-break that nobody won. Omit the winner to end the game without one.
   message(
     "host.resolveTiebreak",
-    z.object({ winnerPlayerId: z.string().optional() }).strict(),
+    z
+      .object({
+        winnerPlayerId: playerId.optional(),
+        expectedRevision: z.number().int().optional(),
+      })
+      .strict(),
   ),
 ]);
 

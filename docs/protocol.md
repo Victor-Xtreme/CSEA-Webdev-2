@@ -1,43 +1,58 @@
 # Realtime protocol
 
-The schema package defines the client and server message envelopes. Messages are JSON objects with a `type`, optional UUID `requestId`, and a `data` object. Socket.IO transports them, but these shapes are independent of the transport.
+The schema package defines the client and server message envelopes in `packages/schema/src/protocol`. Messages are JSON objects with a `type`, optional UUID `requestId`, and a `data` object. Socket.IO transports them, but the shapes are independent of the transport.
+
+The server sends **views, not events**. After a state change it sends each audience a fresh projection tagged with the session `revision` (ADR-0005). Clients keep the highest revision and ignore older ones. A reconnecting client receives the current views; no event replay is needed.
 
 ## Client to server
 
-| Type                   | Data                                                      | Purpose                                                            |
-| ---------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ |
-| `room.join`            | `roomCode`, `displayName`, `role`, optional `resumeToken` | Join as player, spectator, or display                              |
-| `room.resume`          | `resumeToken`                                             | Rebind a reconnecting player identity                              |
-| `player.answer`        | `answer`                                                  | Submit text, numeric, boolean, or option ID(s)                     |
-| `player.buzz`          | `{}`                                                      | Enter the current buzzer queue                                     |
-| `player.hintVote`      | `hintIndex`                                               | Vote to reveal one hint                                            |
-| `player.turnPass`      | optional `targetPlayerId`                                 | Pass a round-robin turn, optionally to a chosen eligible player    |
-| `player.turnCancel`    | `{}`                                                      | Cancel the current round-robin question when allowed               |
-| `host.createRoom`      | `quiz`, optional `roomCode`                               | Validate and create a room                                         |
-| `host.command`         | `command`, optional `expectedRevision`                    | Start, advance, pause, resume, end, or cancel the current question |
-| `host.kickPlayer`      | `playerId`, optional `reason`                             | Remove a player                                                    |
-| `host.judgeAnswer`     | `playerId`, `correct`, optional `expectedRevision`        | Resolve a host-judged text answer                                  |
-| `host.hintReveal`      | optional `hintIndex`                                      | Force reveal the next hint or a specific hint                      |
-| `host.scoreAdjust`     | `playerId`, `points`, `reason`                            | Add a manual score adjustment                                      |
-| `host.resolveTiebreak` | optional `winnerPlayerId`                                 | Resolve a tied finish; omit the winner to leave it unresolved      |
+Every player message about the active question carries its `questionId`. A stale question ID is rejected with `STALE_QUESTION`, so a late message cannot apply to a later question.
 
-The server must derive role and player identity from the authenticated connection or resume token. A client supplied `playerId` is never authoritative. `expectedRevision` enables conflict detection for host actions.
+| Type | Data | Purpose |
+|---|---|---|
+| `room.join` | `roomCode`, `displayName`, `role`, optional `resumeToken` | Join as player, spectator, or display |
+| `room.resume` | `resumeToken` | Rebind a reconnecting player identity |
+| `player.answer` | `questionId`, `answer` | Submit text, numeric, boolean, or option ID(s) |
+| `player.buzz` | `questionId` | Enter the buzzer queue |
+| `player.hintVote` | `questionId`, `hintIndex` | Vote to reveal the next hint |
+| `player.pass` | `questionId`, optional `targetPlayerId` | Pass a round-robin turn to a chosen or random player |
+| `player.cancelTurn` | `questionId` | Cancel the question when the round allows it |
+| `host.createRoom` | `quiz`, optional `roomCode` | Validate and create a room |
+| `host.command` | `command`, optional `questionId`, `expectedRevision` | Start, advance, pause, resume, end, or cancel the current question |
+| `host.kickPlayer` | `playerId`, optional `reason` | Remove a player |
+| `host.judgeAnswer` | `playerId`, `correct`, optional `questionId`, `expectedRevision` | Resolve or correct an answer verdict |
+| `host.adjustScore` | `playerId`, `points`, `reason`, optional `expectedRevision` | Append a manual score adjustment |
+| `host.revealHint` | optional `questionId`, `hintIndex`, `expectedRevision` | Reveal a hint without waiting for a vote |
+| `host.resolveTiebreak` | optional `winnerPlayerId`, `expectedRevision` | Resolve a tie-break nobody won |
+
+The server derives role and player identity from the authenticated connection or resume token. A client-supplied `playerId` is never authoritative for player actions. Host actions that name a player authorize that action against the host connection. Host `questionId` is optional; when supplied and stale, the command is dropped and logged. `expectedRevision` enables conflict detection.
 
 ## Server to client
 
-| Type             | Data                                                      | Audience                     |
-| ---------------- | --------------------------------------------------------- | ---------------------------- |
-| `room.joined`    | `role`, optional `playerId` and `resumeToken`, `revision` | Joining connection           |
-| `view.public`    | `revision`, `view`                                        | Players, spectators, display |
-| `view.private`   | `revision`, `view`                                        | One player                   |
-| `view.host`      | `revision`, `view`                                        | Host                         |
-| `view.reveal`    | `revision`, `view`                                        | According to reveal policy   |
-| `room.closed`    | `reason`                                                  | Room members                 |
-| `protocol.error` | `code`, `message`, optional `details`                     | Requesting connection        |
-| `pong`           | `serverTime`                                              | Requesting connection        |
+| Type | Data | Audience |
+|---|---|---|
+| `room.joined` | `role`, optional `playerId` and `resumeToken`, `revision` | Joining connection |
+| `view.public` | `revision`, `view` | Players, spectators, display |
+| `view.private` | `revision`, `view` | Each connected player receives their own |
+| `view.host` | `revision`, `view` | Host |
+| `view.reveal` | `revision`, `view` | Everyone when a question is revealed |
+| `room.closed` | `reason` | Room members |
+| `protocol.error` | `code`, `message`, optional `details` | Requesting connection |
+| `pong` | `serverTime` | Requesting connection |
 
-Public views contain only shared information. Correct answers, unrevealed hints, and per-player answer content must not be placed in a public view. Private views carry the recipient's answer state, option ordering and eligibility. Host views include all attempts, the ledger, and tie-break eligibility/stalemate state. Reveal views are emitted only after the answer is closed or a host action permits disclosure. Each view includes a session `revision`; consumers should ignore older revisions. A server adapter supplies the authenticated player identity for player actions; any player IDs in host actions are authorized against the host connection.
+The engine returns effects; the server turns them into projections of the updated state:
 
-Errors use stable codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROOM_FULL`, `ROOM_CLOSED`, `ALREADY_SUBMITTED`, `INVALID_ANSWER`, `NOT_ACCEPTING_ANSWERS`, `INVALID_PHASE`, `RATE_LIMITED`, `CONFLICT`, and `INTERNAL`. Human-readable messages may change; clients should branch on `code`.
+| Effect | Server sends |
+|---|---|
+| `public` / `view.public` | `projectPublic(session)` to the public channel |
+| `host` / `view.host` | `projectHost(session)` to the host |
+| `players` / `view.private` | `projectPrivate(session, playerId)` to each connected player |
+| `all` / `view.reveal` | `projectReveal(session, now)` to everyone |
+
+Public views contain only shared information. Correct answers, unrevealed hints, and per-player answer content never appear in them. A public question also carries its segment and tie-break flag, current scoring stakes, turn or buzzer state, hint progress, and `openedAt`. For image questions, `openedAt` is later than display time by `IMAGE_PREPARE_MS`; clients should wait until then before enabling input. Private `canAnswer`, `canBuzz`, `canPass`, and `canCancelQuestion` flags do not account for this delay, so `openedAt` remains authoritative during image preparation.
+
+Private views carry the recipient's answer state, option ordering, and eligibility. Option order is seeded from the session, question, and player so reconnecting players see the same order. Host views may include all attempts and the ledger. Kicked players are excluded from the public player list and leaderboard; their ledger history remains visible to the host.
+
+Errors use stable codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROOM_FULL`, `ROOM_CLOSED`, `ALREADY_SUBMITTED`, `INVALID_ANSWER`, `STALE_QUESTION`, `NOT_ACCEPTING_ANSWERS`, `INVALID_PHASE`, `RATE_LIMITED`, `CONFLICT`, and `INTERNAL`. Human-readable messages may change; clients should branch on `code`.
 
 Socket.IO acknowledgements may wrap a correlated response, but they must carry the same `requestId` semantics. Reconnect is identity based: tokens bind a player, while sockets are disposable.

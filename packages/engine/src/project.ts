@@ -9,7 +9,9 @@ import type {
 import { leaderboard } from "./scoring/leaderboard.js";
 import { createSeededRandom, optionOrder, playerSeed } from "./shuffle.js";
 import type { RandomSource } from "./command.js";
-import { eligibleHintVoters } from "./hints.js";
+import { eligibleHintVoters, hintThreshold } from "./hints.js";
+import { activePlayerIds, activePlayers } from "./players.js";
+import { pointsAtDepth } from "./scoring/points.js";
 
 export type ViewerRole = "host" | "player" | "spectator" | "display";
 export type Projection =
@@ -21,6 +23,30 @@ function current(session: Session) {
   const round = session.quiz.rounds[session.currentRoundIndex];
   const question = round?.questions[session.currentQuestionIndex];
   return { round, question };
+}
+
+function hintProgress(
+  session: Session,
+  question: NonNullable<ReturnType<typeof current>["question"]>,
+  run: NonNullable<Session["questionRun"]>,
+): { total: number; votes: number; needed: number } {
+  const total = question.hints?.length ?? 0;
+  const next = run.revealedHintIndexes.length;
+  if (next >= total) return { total, votes: 0, needed: 0 };
+  const { ratio, minVotes } = question.settings.hintVoting;
+  return {
+    total,
+    votes: run.hintVotes[next]?.length ?? 0,
+    needed: hintThreshold(eligibleHintVoters(session).length, ratio, minVotes),
+  };
+}
+
+function stakesAt(
+  question: NonNullable<ReturnType<typeof current>["question"]>,
+  passCount: number,
+): { ifCorrect: number; ifIncorrect: number } {
+  const { correct, incorrect } = pointsAtDepth(question.settings.scoring, passCount);
+  return { ifCorrect: correct, ifIncorrect: incorrect };
 }
 
 function publicQuestion(session: Session): PublicView["question"] {
@@ -43,20 +69,35 @@ function publicQuestion(session: Session): PublicView["question"] {
     segmentPhase: run.segmentPhase,
     index: session.currentQuestionIndex + 1,
     total: round.questions.length,
+    segment: round.segment,
+    tiebreak: Boolean(run.isTiebreak),
+    stakes: stakesAt(question, run.passCount),
+    turn:
+      round.segment === "roundRobin" && run.currentPlayerId
+        ? {
+            playerId: run.currentPlayerId,
+            passCount: run.passCount,
+            maxPasses: round.turn.maxPasses,
+          }
+        : null,
+    buzz:
+      round.segment === "buzzer"
+        ? {
+            claimedBy:
+              run.segmentPhase === "buzzAnswering" ? run.currentPlayerId : null,
+            lockedOut: run.lockedOutPlayerIds ?? [],
+          }
+        : null,
+    hintProgress: hintProgress(session, question, run),
     content,
     openedAt: run.openedAt,
     deadlineAt: run.deadlineAt,
-  } as NonNullable<PublicView["question"]>;
+  };
 }
 
 export function projectPublic(session: Session): PublicView {
   const { round, question } = current(session);
-  const rows = leaderboard(
-    session.ledger,
-    Object.values(session.players)
-      .sort((a, b) => a.joinedAt - b.joinedAt)
-      .map((player) => player.id),
-  );
+  const rows = leaderboard(session.ledger, activePlayerIds(session));
   const run = session.questionRun;
   const view: PublicView = {
     sessionId: session.id,
@@ -72,9 +113,7 @@ export function projectPublic(session: Session): PublicView {
         }
       : null,
     question: publicQuestion(session),
-    players: Object.values(session.players)
-      .sort((a, b) => a.joinedAt - b.joinedAt)
-      .map(({ id, displayName, connected }) => ({
+    players: activePlayers(session).map(({ id, displayName, connected }) => ({
         id,
         displayName,
         connected,

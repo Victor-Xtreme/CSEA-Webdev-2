@@ -11,15 +11,21 @@ import { grade } from "./grading/index.js";
 import type { Answer } from "./grading/types.js";
 import { scoreAttempt, scoreNoAnswer } from "./scoring/points.js";
 import { appendEntries, voidQuestion } from "./scoring/ledger.js";
-import { leaderboard } from "./scoring/leaderboard.js";
-import { hintThreshold, eligibleHintVoters, revealHint } from "./hints.js";
+import {
+  hintThreshold,
+  eligibleHintVoters,
+  revealHint,
+  voteForHint,
+} from "./hints.js";
 import {
   timerId,
   type Command,
   type Effect,
   type RandomSource,
 } from "./command.js";
-import { isQuestionAcceptingInput } from "./phases.js";
+import { IMAGE_PREPARE_MS, isQuestionAcceptingInput } from "./phases.js";
+import { activePlayerIds, activePlayers } from "./players.js";
+import { tiedLeaders } from "./tiebreak.js";
 import { everyoneFinished } from "./segments/everyone.js";
 import { canBuzz, buzzDeadline } from "./segments/buzzer.js";
 import { remainingTurnPlayers, mayPass } from "./segments/roundRobin.js";
@@ -51,10 +57,44 @@ function protocolError(
   effects.push({ type: "protocolError", playerId, code, message });
 }
 
+/** A player command naming a question other than the one in play is refused, so a late message never lands on the next one. */
+function isStalePlayerCommand(
+  effects: Effect[],
+  playerId: PlayerId,
+  run: QuestionRun | null,
+  questionId: string,
+): boolean {
+  if (!run || run.questionId === questionId) return false;
+  protocolError(
+    effects,
+    playerId,
+    "STALE_QUESTION",
+    "That question is no longer in play",
+  );
+  return true;
+}
+
+/** A host command that names a question which has moved on is dropped (logged, no state change). */
+function isStaleHostCommand(
+  effects: Effect[],
+  run: QuestionRun | null,
+  questionId: string | undefined,
+): boolean {
+  if (questionId === undefined || run?.questionId === questionId) return false;
+  effects.push({
+    type: "log",
+    level: "warn",
+    message: "host command for a question that is no longer in play",
+    context: { questionId, current: run?.questionId ?? null },
+  });
+  return true;
+}
+
 function emitState(effects: Effect[], session: Session) {
   session.revision++;
   effects.push({ type: "broadcast", channel: "public", event: "view.public" });
   effects.push({ type: "broadcast", channel: "host", event: "view.host" });
+  effects.push({ type: "broadcast", channel: "players", event: "view.private" });
   effects.push({ type: "persist" });
 }
 
@@ -101,16 +141,9 @@ function eligibleAtOpen(
   session: Session,
   tied?: readonly PlayerId[],
 ): PlayerId[] {
-  const kicked = new Set(session.kickedPlayerIds ?? []);
   const tieSet = tied ? new Set(tied) : null;
-  return Object.values(session.players)
-    .filter(
-      (player) =>
-        player.connected &&
-        !kicked.has(player.id) &&
-        (!tieSet || tieSet.has(player.id)),
-    )
-    .sort((a, b) => a.joinedAt - b.joinedAt)
+  return activePlayers(session)
+    .filter((player) => player.connected && (!tieSet || tieSet.has(player.id)))
     .map((player) => player.id);
 }
 
@@ -200,14 +233,16 @@ function openPosition(
   const settings = question.settings;
   const timeLimit = settings.timeLimitSec * 1000;
   const isTiebreak = Boolean(round.tiebreak);
+  // A question with an image opens a little later so the image can load before the clock starts.
+  const opensAt = now + (question.prompt.image ? IMAGE_PREPARE_MS : 0);
   const run: QuestionRun = {
     roundId: round.id,
     questionId: question.id,
     phase: "preparing",
     segmentPhase: null,
-    openedAt: now,
-    deadlineAt: now + timeLimit,
-    hardDeadlineAt: now + timeLimit,
+    openedAt: opensAt,
+    deadlineAt: opensAt + timeLimit,
+    hardDeadlineAt: opensAt + timeLimit,
     hardRemainingMs: null,
     buzzClaimDeadlineAt: null,
     buzzClaimRemainingMs: null,
@@ -246,7 +281,6 @@ function openPosition(
       run.hardDeadlineAt ?? run.deadlineAt,
     );
   }
-  effects.push({ type: "broadcast", channel: "all", event: "question.open" });
 }
 
 function award(
@@ -287,20 +321,28 @@ function revealQuestion(session: Session, effects: Effect[], now: number) {
   });
 }
 
-function closeEveryone(session: Session, effects: Effect[], now: number) {
+function closeEveryone(
+  session: Session,
+  effects: Effect[],
+  now: number,
+  awardNoAnswers = true,
+) {
   const run = session.questionRun;
   const question = currentQuestion(session);
   if (!run || !question) return;
   stopTimer(effects, runId(session));
-  for (const playerId of run.eligiblePlayerIds) {
-    if (run.attempts[playerId]) continue;
-    award(
-      session,
-      playerId,
-      scoreNoAnswer(question.settings!.scoring!),
-      now,
-      question.id,
-    );
+  // In a buzzer round only one player can answer at a time, so players who never buzzed are not penalised.
+  if (awardNoAnswers) {
+    for (const playerId of run.eligiblePlayerIds) {
+      if (run.attempts[playerId]) continue;
+      award(
+        session,
+        playerId,
+        scoreNoAnswer(question.settings.scoring),
+        now,
+        question.id,
+      );
+    }
   }
   const pending = Object.values(run.attempts).some(
     (attempt) => attempt.result === "pending",
@@ -308,12 +350,6 @@ function closeEveryone(session: Session, effects: Effect[], now: number) {
   run.phase = "closed";
   run.segmentPhase = pending ? "judging" : null;
   if (!pending) revealQuestion(session, effects, now);
-  else
-    effects.push({
-      type: "broadcast",
-      channel: "host",
-      event: "host.judgingQueue",
-    });
 }
 
 function resolveAllPassed(
@@ -354,11 +390,6 @@ function cancelQuestion(
   run.phase = "cancelled";
   run.segmentPhase = null;
   run.deadlineAt = null;
-  effects.push({
-    type: "broadcast",
-    channel: "all",
-    event: "question.cancelled",
-  });
   effects.push({
     type: "log",
     level: "info",
@@ -453,7 +484,6 @@ function finishBuzzAttempt(
       run.phase = "closed";
       run.segmentPhase = null;
       revealQuestion(session, effects, now);
-      effects.push({ type: "broadcast", channel: "all", event: "game.ended" });
       return;
     }
     run.phase = "closed";
@@ -465,19 +495,12 @@ function finishBuzzAttempt(
   run.buzzQueue = run.buzzQueue.filter((id) => id !== playerId);
   if (round.buzz.lockoutAfterWrong) run.lockedOutPlayerIds!.push(playerId);
   else delete run.attempts[playerId];
-  if (question.hints?.length) maybeThresholdHint(session, question, effects);
+  if (question.hints?.length) maybeThresholdHint(session, question);
   run.currentPlayerId = null;
   run.phase = "open";
   run.segmentPhase = "buzzing";
   run.deadlineAt = run.hardDeadlineAt ?? now;
   if (run.deadlineAt <= now) closeBuzzer(session, effects, now);
-  else
-    effects.push({
-      type: "broadcast",
-      channel: "all",
-      event: "buzzer.reopened",
-    });
-  void question;
 }
 
 function closeBuzzer(session: Session, effects: Effect[], now: number) {
@@ -490,7 +513,7 @@ function closeBuzzer(session: Session, effects: Effect[], now: number) {
     run.segmentPhase = null;
     revealQuestion(session, effects, now);
   } else {
-    closeEveryone(session, effects, now);
+    closeEveryone(session, effects, now, false);
   }
 }
 
@@ -531,8 +554,7 @@ function setNextTurn(
   issueSchedule(session, effects, "turn", run.deadlineAt);
   const activeQuestion = currentQuestion(session);
   if (activeQuestion?.hints?.length)
-    maybeThresholdHint(session, activeQuestion, effects);
-  effects.push({ type: "broadcast", channel: "all", event: "turn.changed" });
+    maybeThresholdHint(session, activeQuestion);
 }
 
 function nextQuestion(
@@ -550,16 +572,7 @@ function nextQuestion(
     ? findNextTiebreakPosition(session, startRound, startQuestion)
     : findNextPosition(session, startRound, startQuestion);
   if (!next && !session.tieBreakEligiblePlayerIds) {
-    const ids = Object.values(session.players)
-      .sort((a, b) => a.joinedAt - b.joinedAt)
-      .map((p) => p.id);
-    const rows = leaderboard(session.ledger, ids);
-    const tied =
-      rows.length > 1
-        ? rows
-            .filter((row) => row.total === rows[0]!.total)
-            .map((row) => row.playerId)
-        : [];
+    const tied = tiedLeaders(session.ledger, activePlayerIds(session));
     const tieRounds = session.quiz.rounds.some((round) => round.tiebreak);
     if (tied.length > 1 && tieRounds) {
       session.tieBreakEligiblePlayerIds = tied;
@@ -570,17 +583,11 @@ function nextQuestion(
     if (session.tieBreakEligiblePlayerIds) {
       session.questionRun = null;
       session.tieBreakStalemate = true;
-      effects.push({
-        type: "broadcast",
-        channel: "host",
-        event: "tiebreak.stalemate",
-      });
       return true;
     }
     session.phase = "ended";
     session.finishedAt = now;
     session.questionRun = null;
-    effects.push({ type: "broadcast", channel: "all", event: "game.ended" });
     return true;
   }
   openPosition(session, effects, now, next[0], next[1], random);
@@ -609,7 +616,7 @@ export function reduce(
         ? {
             ...existing,
             connected: true,
-            displayName: command.displayName,
+            displayName: command.displayName.trim(),
             lastSeenAt: now,
           }
         : {
@@ -640,7 +647,7 @@ export function reduce(
       }
       const activeQuestion = question();
       if (command.type === "player.disconnect" && activeQuestion?.hints?.length)
-        maybeThresholdHint(session, activeQuestion, effects);
+        maybeThresholdHint(session, activeQuestion);
       changed = true;
       break;
     }
@@ -659,7 +666,7 @@ export function reduce(
       }
       const activeQuestion = question();
       if (activeQuestion?.hints?.length)
-        maybeThresholdHint(session, activeQuestion, effects);
+        maybeThresholdHint(session, activeQuestion);
       changed = true;
       break;
     }
@@ -758,11 +765,18 @@ export function reduce(
       changed = nextQuestion(session, effects, now, random);
       break;
     case "question.cancel":
-      if (session.phase !== "running" || !run()) break;
+      if (
+        session.phase !== "running" ||
+        !run() ||
+        isStaleHostCommand(effects, run(), command.questionId)
+      )
+        break;
       cancelQuestion(session, effects, now, command.reason);
       changed = true;
       break;
     case "answer.submit": {
+      if (isStalePlayerCommand(effects, command.playerId, run(), command.questionId))
+        break;
       if (
         session.phase !== "running" ||
         !run() ||
@@ -780,6 +794,15 @@ export function reduce(
       }
       const active = run()!;
       const q = question()!;
+      if (now < active.openedAt) {
+        protocolError(
+          effects,
+          command.playerId,
+          "NOT_ACCEPTING_ANSWERS",
+          "The question has not opened yet",
+        );
+        break;
+      }
       if (active.deadlineAt !== null && now >= active.deadlineAt) {
         if (round()!.segment === "everyone")
           closeEveryone(session, effects, now);
@@ -855,7 +878,7 @@ export function reduce(
         if (verdict !== "pending")
           scoreGradedAttempt(session, command.playerId, verdict, now, attempt);
         const hints = question()!.hints ?? [];
-        if (hints.length) maybeThresholdHint(session, question()!, effects);
+        if (hints.length) maybeThresholdHint(session, question()!);
         const everyone = currentRound(session) as Extract<
           ResolvedRound,
           { segment: "everyone" }
@@ -873,11 +896,6 @@ export function reduce(
           active.phase = "closed";
           active.segmentPhase = "judging";
           stopTimer(effects, timeId(session, "buzzAnswer"));
-          effects.push({
-            type: "broadcast",
-            channel: "host",
-            event: "host.judgingQueue",
-          });
         } else finishBuzzAttempt(session, effects, now, verdict === "correct");
       } else {
         const config = currentRound(session) as Extract<
@@ -904,16 +922,13 @@ export function reduce(
         } else {
           active.phase = "closed";
           active.segmentPhase = "judging";
-          effects.push({
-            type: "broadcast",
-            channel: "host",
-            event: "host.judgingQueue",
-          });
         }
       }
       break;
     }
     case "buzz": {
+      if (isStalePlayerCommand(effects, command.playerId, run(), command.questionId))
+        break;
       const active = run();
       const config = round();
       if (
@@ -922,6 +937,7 @@ export function reduce(
         !config ||
         config.segment !== "buzzer" ||
         active.phase !== "open" ||
+        now < active.openedAt ||
         !["buzzing", "buzzClaiming"].includes(active.segmentPhase ?? "")
       )
         break;
@@ -957,16 +973,13 @@ export function reduce(
           "buzzClaim",
           active.buzzClaimDeadlineAt,
         );
-        effects.push({
-          type: "broadcast",
-          channel: "all",
-          event: "buzzer.claimWindow",
-        });
       }
       changed = true;
       break;
     }
     case "turn.pass": {
+      if (isStalePlayerCommand(effects, command.playerId, run(), command.questionId))
+        break;
       const active = run();
       const config = round();
       if (
@@ -975,6 +988,7 @@ export function reduce(
         !config ||
         config.segment !== "roundRobin" ||
         active.phase !== "open" ||
+        now < active.openedAt ||
         active.segmentPhase !== "turn" ||
         active.currentPlayerId !== command.playerId
       )
@@ -998,6 +1012,8 @@ export function reduce(
       break;
     }
     case "turn.cancel": {
+      if (isStalePlayerCommand(effects, command.playerId, run(), command.questionId))
+        break;
       const active = run();
       const config = round();
       if (
@@ -1007,6 +1023,7 @@ export function reduce(
         config.segment !== "roundRobin" ||
         config.turn.allowCancel !== true ||
         active.phase !== "open" ||
+        now < active.openedAt ||
         active.segmentPhase !== "turn" ||
         active.currentPlayerId !== command.playerId
       )
@@ -1016,47 +1033,23 @@ export function reduce(
       break;
     }
     case "hint.vote": {
+      if (isStalePlayerCommand(effects, command.playerId, run(), command.questionId))
+        break;
       const active = run();
       const q = question();
-      if (
-        !active ||
-        !q?.hints ||
-        command.hintIndex >= q.hints.length ||
-        command.hintIndex !== active.revealedHintIndexes.length ||
-        !eligibleHintVoters(session).includes(command.playerId)
-      )
-        break;
-      const votes = (active.hintVotes[command.hintIndex] ??= []);
-      if (votes.includes(command.playerId)) break;
-      votes.push(command.playerId);
-      const enough =
-        votes.length >=
-        hintThreshold(
-          eligibleHintVoters(session).length,
-          q.settings!.hintVoting!.ratio!,
-          q.settings!.hintVoting!.minVotes!,
-        );
-      if (enough) revealHint(active, command.hintIndex);
-      effects.push({
-        type: "broadcast",
-        channel: "all",
-        event: "hint.voteUpdated",
-      });
+      if (!active || !q || now < active.openedAt) break;
+      if (!voteForHint(session, q, command.playerId, command.hintIndex)) break;
       changed = true;
       break;
     }
     case "hint.forceReveal": {
       const active = run();
       const q = question();
-      if (!active || !q?.hints) break;
+      if (!active || !q?.hints || isStaleHostCommand(effects, active, command.questionId))
+        break;
       const index = command.hintIndex ?? active.revealedHintIndexes.length;
       if (index >= q.hints.length) break;
       if (revealHint(active, index)) {
-        effects.push({
-          type: "broadcast",
-          channel: "all",
-          event: "hint.revealed",
-        });
         changed = true;
       }
       break;
@@ -1069,7 +1062,8 @@ export function reduce(
         !active ||
         !q ||
         !attempt ||
-        (active.phase !== "closed" && attempt.result === "pending")
+        (active.phase !== "closed" && attempt.result === "pending") ||
+        isStaleHostCommand(effects, active, command.questionId)
       )
         break;
       const wasRevealed = active.phase === "revealed";
@@ -1142,7 +1136,6 @@ export function reduce(
       session.tieBreakStalemate = false;
       session.phase = "ended";
       session.finishedAt = now;
-      effects.push({ type: "broadcast", channel: "all", event: "game.ended" });
       changed = true;
       break;
     case "timer.fired": {
@@ -1195,11 +1188,6 @@ export function reduce(
             active.hardDeadlineAt ?? null,
           );
           issueSchedule(session, effects, "buzzAnswer", active.deadlineAt);
-          effects.push({
-            type: "broadcast",
-            channel: "all",
-            event: "buzzer.claimed",
-          });
         }
         changed = true;
       } else if (
@@ -1231,11 +1219,7 @@ export function reduce(
   return { session: changed ? session : sessionInput, effects };
 }
 
-function maybeThresholdHint(
-  session: Session,
-  question: RuntimeQuestion,
-  effects: Effect[],
-) {
+function maybeThresholdHint(session: Session, question: RuntimeQuestion) {
   const run = session.questionRun;
   if (!run || !question.hints) return;
   const eligible = eligibleHintVoters(session).length;
@@ -1250,6 +1234,5 @@ function maybeThresholdHint(
       )
   ) {
     revealHint(run, run.revealedHintIndexes.length);
-    effects.push({ type: "broadcast", channel: "all", event: "hint.revealed" });
   }
 }

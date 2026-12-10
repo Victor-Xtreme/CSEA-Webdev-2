@@ -10,18 +10,34 @@ export type Command =
   | { type: "game.resume" }
   | { type: "game.end" }
   | { type: "question.next" }
-  | { type: "question.cancel"; reason?: string }
+  | { type: "question.cancel"; questionId?: QuestionId; reason?: string }
   | {
       type: "answer.submit";
       playerId: PlayerId;
+      questionId: QuestionId;
       answer: string | string[] | boolean | number;
     }
-  | { type: "buzz"; playerId: PlayerId }
-  | { type: "turn.pass"; playerId: PlayerId; targetPlayerId?: PlayerId }
-  | { type: "turn.cancel"; playerId: PlayerId }
-  | { type: "hint.vote"; playerId: PlayerId; hintIndex: number }
-  | { type: "hint.forceReveal"; hintIndex?: number }
-  | { type: "judge.decide"; playerId: PlayerId; correct: boolean }
+  | { type: "buzz"; playerId: PlayerId; questionId: QuestionId }
+  | {
+      type: "turn.pass";
+      playerId: PlayerId;
+      questionId: QuestionId;
+      targetPlayerId?: PlayerId;
+    }
+  | { type: "turn.cancel"; playerId: PlayerId; questionId: QuestionId }
+  | {
+      type: "hint.vote";
+      playerId: PlayerId;
+      questionId: QuestionId;
+      hintIndex: number;
+    }
+  | { type: "hint.forceReveal"; questionId?: QuestionId; hintIndex?: number }
+  | {
+      type: "judge.decide";
+      playerId: PlayerId;
+      questionId?: QuestionId;
+      correct: boolean;
+    }
   | {
       type: "host.scoreAdjust";
       playerId: PlayerId;
@@ -35,9 +51,18 @@ export type Command =
       purpose: "question" | "turn" | "buzzClaim" | "buzzAnswer";
     };
 
+/**
+ * What the server must send after a state change. Every broadcast is a projection of the new state:
+ * - view.public:  the public view, to players, spectators and the display
+ * - view.host:    the host view, to the host
+ * - view.private: each connected player's own private view, one per player
+ * - view.reveal:  the reveal view, to everyone, when a question is revealed
+ */
 export type Effect =
-  | { type: "broadcast"; channel: "public" | "host" | "all"; event: string }
-  | { type: "sendTo"; playerId: PlayerId; event: string }
+  | { type: "broadcast"; channel: "public"; event: "view.public" }
+  | { type: "broadcast"; channel: "host"; event: "view.host" }
+  | { type: "broadcast"; channel: "players"; event: "view.private" }
+  | { type: "broadcast"; channel: "all"; event: "view.reveal" }
   | {
       type: "scheduleTimer";
       id: string;

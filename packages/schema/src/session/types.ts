@@ -35,6 +35,10 @@ export interface QuestionRun {
   questionId: QuestionId;
   phase: QuestionPhase;
   segmentPhase: SegmentPhase | null;
+  /**
+   * When answers are accepted from. For a question with an image this is later than the moment the
+   * question was shown, so the image can load first; every deadline is measured from here.
+   */
   openedAt: number;
   deadlineAt: number | null;
   attempts: Record<PlayerId, Attempt>;

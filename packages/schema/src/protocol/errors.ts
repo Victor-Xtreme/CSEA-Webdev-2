@@ -9,6 +9,7 @@ export const ErrorCodeSchema = z.enum([
   "ROOM_CLOSED",
   "ALREADY_SUBMITTED",
   "INVALID_ANSWER",
+  "STALE_QUESTION",
   "NOT_ACCEPTING_ANSWERS",
   "INVALID_PHASE",
   "RATE_LIMITED",

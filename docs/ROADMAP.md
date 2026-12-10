@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: v1, decisions approved 2026-12-05.
+> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 2 done; Phase 3 (server core) next. Updated 2026-12-10 to match the code: views replace events (ADR-0005), question ids on every player message, and the other changes recorded in section 12.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
@@ -136,7 +136,8 @@ quizroom/
 │       ├── 0001-socketio-vs-ws.md
 │       ├── 0002-pure-engine.md
 │       ├── 0003-room-routing.md
-│       └── 0004-host-identity.md
+│       ├── 0004-host-identity.md
+│       └── 0005-view-snapshots.md
 ├── packages/
 │   ├── schema/                       # @quizroom/schema — contracts, no logic beyond data
 │   │   ├── package.json
@@ -189,6 +190,7 @@ quizroom/
 │           ├── hints.ts              # vote threshold and reveal
 │           ├── shuffle.ts            # seeded PRNG, option order
 │           ├── tiebreak.ts           # detect ties, eligibility set
+│           ├── players.ts            # who still takes part (kicked players are excluded)
 │           ├── project.ts            # state → views per viewer
 │           └── test/
 │               ├── helpers/fakeClock.ts
@@ -216,7 +218,7 @@ quizroom/
 │   │       │   ├── roomCode.ts
 │   │       │   └── scheduler.ts      # timers → timer.fired commands
 │   │       ├── effects/
-│   │       │   └── runEffects.ts     # broadcast, sendTo, schedule, persist
+│   │       │   └── runEffects.ts     # broadcast views, schedule, persist
 │   │       ├── store/
 │   │       │   ├── types.ts          # RoomStore, Registry interfaces
 │   │       │   ├── memory/
@@ -463,7 +465,7 @@ Changes since the earlier sketch: `unit` removed from numeric; `hints` defaults 
 
 Layer order, lowest to highest priority:
 
-1. Built-in constants: `timeLimitSec 20`, `shuffleOptions false`, `correct 10`, `incorrect 0`, `noAnswer 0`, `speed none`, `hintVoting { ratio 0.33, minVotes 2 }`
+1. Built-in constants: `timeLimitSec 20`, `shuffleOptions false`, `correct 10`, `incorrect 0`, `noAnswer 0`, `speed none`, `hintVoting { ratio 1/3, minVotes 2 }`
 2. `quiz.defaults`
 3. `round.defaults`
 4. `question.settings`
@@ -477,65 +479,72 @@ Merge rules:
 
 ### 6.3 Runtime model (one live session)
 
-The schema package's `Session`, `PlayerState`, `QuestionRun`, `Attempt`, and `LedgerEntry` types are the runtime contract. The engine uses these same names and shapes; database column names are mapped separately in the persistence layer.
+These are the types in `packages/schema/src/session/types.ts`. They are internal to the server (there is no wire schema for a whole session yet; Phase 8 adds one so Redis snapshots can be validated on restore).
 
 ```ts
 export interface Session {
   id: SessionId;
   roomCode: string;
   phase: "lobby" | "running" | "paused" | "ended";
-  quiz: ResolvedQuiz;
+  quiz: ResolvedQuiz;                 // frozen snapshot at start
   players: Record<PlayerId, PlayerState>;
   currentRoundIndex: number;
   currentQuestionIndex: number;
-  questionRun: QuestionRun | null;
+  questionRun: QuestionRun | null;    // the question currently in play
   ledger: LedgerEntry[];
-  createdAt: number;
-  startedAt: number | null;
-  finishedAt: number | null;
-  revision: number;
+  createdAt: number; startedAt: number | null; finishedAt: number | null;
+  revision: number;                   // increments on every state change; tags every view
   tieBreakEligiblePlayerIds?: PlayerId[] | null;
-  pauseStartedAt?: number | null;
-  kickedPlayerIds?: PlayerId[];
   tieBreakStalemate?: boolean;
   winnerPlayerId?: PlayerId | null;
+  pauseStartedAt?: number | null;
+  kickedPlayerIds?: PlayerId[];
 }
 
 export interface PlayerState {
-  id: PlayerId;
-  displayName: string;
-  connected: boolean;
-  joinedAt: number;
-  lastSeenAt: number;
+  id: PlayerId; displayName: string; connected: boolean; joinedAt: number; lastSeenAt: number;
+}
+
+export interface QuestionRun {
+  roundId: RoundId;
+  questionId: QuestionId;
+  phase: "preparing" | "open" | "closed" | "revealed" | "cancelled";
+  segmentPhase: "answering" | "buzzing" | "buzzClaiming" | "buzzAnswering" | "turn" | "judging" | null;
+  openedAt: number;                   // when answers are accepted from; later than "now" for an image question
+  deadlineAt: number | null;
+  hardDeadlineAt?: number | null;     // buzzer: end of the whole question
+  attempts: Record<PlayerId, Attempt>;  // at most one attempt per player per question
+  eligiblePlayerIds: PlayerId[];      // fixed when the question opens
+  buzzQueue: PlayerId[];
+  currentPlayerId: PlayerId | null;   // turn holder (round-robin) or the buzzer who has the floor
+  passCount: number;                  // round-robin pass depth
+  servedPlayerIds?: PlayerId[];       // round-robin: who has already had the question
+  lockedOutPlayerIds?: PlayerId[];    // buzzer lockout
+  hintVotes: Record<string, PlayerId[]>;
+  revealedHintIndexes: number[];
+  correctRank?: number;               // arrival order among correct answers (rank scoring)
+  isTiebreak?: boolean;
+  winnerPlayerId?: PlayerId | null;
+  // plus the paused-time bookkeeping: remainingMs, hardRemainingMs, buzzClaim*
 }
 
 export interface Attempt {
-  playerId: PlayerId;
-  submittedAt: number;
-  answer: string | string[] | boolean | number;
-  result: "correct" | "incorrect" | "pending";
-  elapsedMs: number;
-  points?: number;
+  playerId: PlayerId; submittedAt: number; answer: string | string[] | boolean | number;
+  result: "correct" | "incorrect" | "pending"; elapsedMs: number; points?: number;
 }
 
 export interface LedgerEntry {
-  id: string;
-  playerId: PlayerId;
-  questionId: QuestionId | null;
-  attemptId?: string;
-  kind: "award" | "void" | "adjustment";
-  points: number;
-  voidsEntryId?: string;
-  reason?: string;
-  createdAt: number;
-  createdBy: "engine" | "host";
-  voided: boolean;
+  id: string; playerId: PlayerId; questionId: QuestionId | null; attemptId?: string;
+  kind: "award" | "void" | "adjustment"; points: number; voidsEntryId?: string; reason?: string;
+  createdAt: number; createdBy: "engine" | "host"; voided: boolean;
 }
 ```
 
-`QuestionRun` tracks lifecycle phase, segment phase, per-player attempts, eligibility, buzzer/turn state, hint votes, and timing. Its concrete fields are defined in `packages/schema/src/session/types.ts` so the engine, host projection, and schema do not maintain separate variants. Leaderboard total = the plain sum of non-voided ledger entries per player. There is no floor: a total can go negative.
+Rules that hold across the model:
 
-The host projection includes tie-break stalemate, eligible player IDs, winner, and whether the host can resolve the tie. Host identity tokens remain in the transport/authentication layer and are not stored in `PlayerState`.
+- A player's total is the plain sum of their non-voided ledger entries. There is no floor: totals can go negative.
+- Kicked players are not shown in the public player list or the leaderboard, are never eligible for a question, and cannot take part in or cause a tie-break. Their ledger history stays.
+- `elapsedMs` is measured from `openedAt` (shifted forward by any paused time), except in round-robin where it is measured from the start of the current turn.
 
 ### 6.4 Database (Postgres)
 
@@ -554,122 +563,112 @@ Live game state stays in memory (and Redis snapshots in phase 8). It is not writ
 
 ### 6.5 Views (what each viewer may see)
 
-**Viewer roles:** `host`, `player`, `spectator`, `display`. `spectator` and `display` share the same projection; `display` only differs in layout (and the lobby join code and QR).
+The server sends **views, not events** (ADR-0005). After every state change each audience gets a fresh projection of the new state, tagged with the session `revision`. Clients keep the latest revision, ignore older ones, and derive any animation by comparing consecutive views. There is no replay: a reconnecting client just receives the current views.
+
+**Viewer roles:** `host`, `player`, `spectator`, `display`. `spectator` and `display` share the public projection; `display` only differs in layout (and the join code and QR in the lobby).
 
 | Field | Host | Player | Spectator / Display |
 |---|---|---|---|
 | Prompt, image, options | yes | yes | yes |
-| Points at stake (correct / incorrect) | yes | yes | yes |
+| Segment, tie-break flag | yes | yes | yes |
+| Points at stake (`stakes.ifCorrect` / `ifIncorrect`) | yes | yes | yes |
+| Whose turn it is (round-robin), who has the floor and who is locked out (buzzer) | yes | yes | yes |
+| Hint progress (authored, votes, needed) | yes | yes | yes |
 | Correct answer | yes | at reveal | at reveal |
 | Accepted answers, tolerance, match rules, judge mode | yes | never | never |
 | Revealed hints | yes | yes | yes |
 | Unrevealed hint text | yes | never | never |
-| Hint vote progress | yes | yes | count only |
-| Who has answered (names only) | yes | yes | yes |
-| What others answered | live | at reveal (aggregate for MCQ) | at reveal |
-| Own submission and result | n/a | yes | n/a |
+| Who has answered (counts) | yes | yes | yes |
+| What others answered | live | at reveal | at reveal |
+| Own submission, result and points | n/a | yes | n/a |
+| Leaderboard (kicked players excluded) | yes | yes | yes |
 
 Rules that exist to prevent leaks:
 
 - Tolerance never leaves the server (it narrows the answer).
-- Spectators and display do not see actual answers before reveal, since someone could relay them.
-- In buzzer and round-robin the outcome of each attempt is public immediately; in everyone-answers rounds results are held until the question closes.
+- No public key is named `correct`: the leak test treats that as a leak. Points at stake are `ifCorrect` / `ifIncorrect`.
+- Public views are checked on every test scenario for answer fields and unrevealed hints.
 
-**Public message** (identical for players, spectators and display, broadcast once):
-
-```json
-{
-  "type": "question.open",
-  "seq": 42,
-  "serverTime": 1764850000000,
-  "question": {
-    "id": "q1", "index": 3, "total": 12, "kind": "mcq", "multiple": false,
-    "prompt": { "text": "Which planet is the largest?", "image": null },
-    "options": [{ "id": "a", "text": "Mars" }, { "id": "b", "text": "Jupiter" }, { "id": "c", "text": "None of the above", "pinned": true }],
-    "input": null
-  },
-  "timing": { "opensAt": 1764850003000, "closesAt": 1764850023000 },
-  "stakes": { "correct": 10, "incorrect": -5 },
-  "hints": { "total": 2, "revealed": [], "votes": 0, "needed": 3 },
-  "segment": { "kind": "everyone" }
-}
-```
-
-`multiple` is derived (`correct.length > 1`). `input` carries constraints for `text` (for example `maxLength`). `pinned` is sent so clients can honor it when ordering.
-
-**Private overlay** (sent to one player):
+**Public view** (to players, spectators, display; broadcast once), abridged:
 
 ```json
 {
-  "type": "me.state",
-  "questionId": "q1",
-  "canAnswer": true,
-  "submitted": false,
-  "canVoteHint": true,
-  "optionOrder": ["b", "a", "c"]
+  "type": "view.public",
+  "data": {
+    "revision": 12,
+    "view": {
+      "sessionId": "s1", "roomCode": "ABC234", "revision": 12, "phase": "running",
+      "round": { "id": "r2", "title": "Pass it on", "index": 2, "total": 3 },
+      "question": {
+        "phase": "open", "segmentPhase": "turn", "index": 1, "total": 1,
+        "segment": "roundRobin", "tiebreak": false,
+        "stakes": { "ifCorrect": 7, "ifIncorrect": -3 },
+        "turn": { "playerId": "p2", "passCount": 1, "maxPasses": 2 },
+        "buzz": null,
+        "hintProgress": { "total": 0, "votes": 0, "needed": 0 },
+        "content": { "questionId": "q2", "type": "numeric", "prompt": { "text": "Speed of light in km/s?" }, "hints": [] },
+        "openedAt": 1764850003000, "deadlineAt": 1764850023000
+      },
+      "players": [ { "id": "p1", "displayName": "One", "connected": true } ],
+      "answeredCount": 0, "eligibleCount": 2,
+      "leaderboard": [ { "playerId": "p1", "displayName": "One", "points": 10, "rank": 1 } ]
+    }
+  }
 }
 ```
 
-**Option shuffling.** The public message carries the options once. When shuffling is on, `optionOrder` in the private overlay gives that player's order. The order is deterministic: seeded from `hash(sessionId, questionId, playerId)`, so a reconnecting player always sees the same order. Pinned options keep their original positions. The display screen always shows the authored order.
+`openedAt` may be later than the moment the question was shown: a question with an image opens `IMAGE_PREPARE_MS` after it is shown so the image can load first. Until `openedAt` the server refuses answers, buzzes and passes, and clients should disable input on their synchronised clock.
 
-**Host views.** The host receives `host.question` (the question with answers, accepted list, tolerance, all hints) and a live stream of attempts, plus judge requests for `judge: "host"` text answers.
+**Private view** (one player; sent to every connected player on every revision):
+
+```json
+{
+  "type": "view.private",
+  "data": { "revision": 12, "view": {
+    "playerId": "p2", "submitted": false, "result": null, "points": null,
+    "canAnswer": true, "canBuzz": false, "canPass": true, "canCancelQuestion": false, "canVoteHint": false,
+    "revealedHintIndexes": [], "hintVoteCounts": {},
+    "optionOrder": ["b", "a", "c"], "isCurrentTurn": true
+  } }
+}
+```
+
+**Option shuffling.** The public view carries the options once, in authored order. When shuffling is on, `optionOrder` in the private view gives that player's order, seeded from the session, question and player, so a reconnecting player always sees the same order. Pinned options keep their positions. The display screen always shows the authored order.
+
+**Host view.** All attempts, the ledger, hint votes and every control the host can use, plus the public view.
 
 ### 6.6 Protocol
 
-The message inventory below is the planned transport protocol. The implemented Zod envelope names and payloads are documented in [`docs/protocol.md`](./protocol.md); keep that document aligned with `packages/schema/src/protocol/client-messages.ts` and `server-messages.ts`. Implemented client actions include round-robin pass/cancel, forced hint reveal, score adjustment, and tie-break resolution.
+Message naming is `domain.action`. Envelopes are `{ type, requestId?, data }`. Schemas: `packages/schema/src/protocol`. The full tables are in `docs/protocol.md`; the summary:
 
-Message naming is `domain.action`. Every server message carries `seq` and `serverTime`. Clients include `questionId` on anything question-scoped so stale messages are rejected rather than misapplied.
+**Client to server.** Every player message about the question in play names it (`questionId`); a mismatch is refused with `STALE_QUESTION` and changes nothing.
 
-**Channels (Socket.IO rooms):** `room:{code}:public` (players, spectators, display), `room:{code}:host`, and `player:{id}` for private messages.
+| Message | Who |
+|---|---|
+| `room.join`, `room.resume` | any |
+| `player.answer`, `player.buzz`, `player.hintVote` | player |
+| `player.pass` (optional `targetPlayerId`), `player.cancelTurn` | player holding a round-robin turn |
+| `host.createRoom`, `host.command` (start, advance, pause, resume, end, cancelQuestion), `host.kickPlayer` | host |
+| `host.judgeAnswer`, `host.adjustScore`, `host.revealHint`, `host.resolveTiebreak` | host |
 
-**Client to server**
+Host messages may carry `expectedRevision` (conflict detection) and, where it matters, `questionId`; a host command for a question that has moved on is dropped and logged.
 
-| Message | Payload | Who |
-|---|---|---|
-| `room.join` | `{ code, role, name?, token?, password?, displayToken? }` | any |
-| `time.sync` | `{ t0 }` | any |
-| `answer.submit` | `{ questionId, answer }` | player |
-| `buzz` | `{ questionId }` | player |
-| `turn.pass` | `{ questionId, to: "random" \| { playerId } \| "cancel" }` | player (turn holder) |
-| `hint.vote` | `{ questionId }` | player |
-| `host.claim` | `{ hostToken }` | host |
-| `game.start` | `{}` | host |
-| `question.next` | `{}` | host |
-| `question.reveal` | `{}` | host (close early and reveal) |
-| `question.skip` | `{}` | host |
-| `question.cancel` | `{}` | host (voids points for the question) |
-| `hint.reveal` | `{ questionId }` | host (force-reveal next hint) |
-| `judge.decide` | `{ attemptId, correct }` | host |
-| `score.adjust` | `{ playerId, points, reason }` | host |
-| `game.pause` / `game.resume` / `game.end` | `{}` | host |
-| `player.kick` | `{ playerId }` | host |
+**Server to client:** `room.joined`, `view.public`, `view.private`, `view.host`, `view.reveal`, `room.closed`, `protocol.error`, `pong`.
 
-`answer` by question type: `{ optionIds: string[] }`, `{ text: string }`, `{ value: number | string }` (numeric accepts a string and the server normalizes decimal separators), `{ value: boolean }`.
+**Channels (Socket.IO rooms):** `room:{code}:public` (players, spectators, display), `room:{code}:host`, and `player:{id}` for private views.
 
-**Server to client**
+**How the engine's effects become messages.** The engine can emit exactly four broadcasts, and the server turns each into projections of the new state:
 
-| Message | Channel | Purpose |
-|---|---|---|
-| `room.snapshot` | private / host | Full projected state on join and resync |
-| `presence.update` | public | Names, online flags, counts |
-| `question.open` | public | Question content, timing, stakes |
-| `me.state` | private | canAnswer, submitted, optionOrder |
-| `segment.update` | public | Buzzer or turn state changes |
-| `answer.ack` | private | Accepted, or rejected with a reason |
-| `attempt.resolved` | public | Outcome of an attempt (buzzer and round-robin) |
-| `hint.votes` / `hint.revealed` | public | Vote progress; revealed hint text |
-| `question.closed` | public | Answers locked |
-| `question.reveal` | public | Correct answer, MCQ distribution, point deltas |
-| `leaderboard.update` | public | Ranked totals (top N plus own rank for players) |
-| `game.state` | public | `running`, `paused` (with `remainingMs`), `ended` |
-| `host.question` / `host.attempts` / `host.judge` | host | Full host data and judging queue |
-| `error` | private | `{ code, message, ref? }` |
+| Effect | Server sends |
+|---|---|
+| `public` / `view.public` | `projectPublic` to the public channel |
+| `host` / `view.host` | `projectHost` to the host |
+| `players` / `view.private` | `projectPrivate` to each connected player, one message each |
+| `all` / `view.reveal` | `projectReveal` to everyone |
 
-Leaderboard updates are throttled and batched under load.
+**Error codes:** `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROOM_FULL`, `ROOM_CLOSED`, `ALREADY_SUBMITTED`, `INVALID_ANSWER`, `STALE_QUESTION`, `NOT_ACCEPTING_ANSWERS`, `INVALID_PHASE`, `RATE_LIMITED`, `CONFLICT`, `INTERNAL`.
 
-**Error codes:** `ROOM_NOT_FOUND`, `ROOM_FULL`, `BAD_PASSWORD`, `NAME_TAKEN`, `KICKED`, `NOT_HOST`, `WRONG_PHASE`, `STALE_QUESTION`, `ALREADY_ANSWERED`, `NOT_YOUR_TURN`, `LOCKED_OUT`, `TOO_LATE`, `INVALID_ANSWER`, `RATE_LIMITED`.
-
-**Reconnect.** A client reconnects with its token and last `seq`. The server rebinds the new socket to the same player and sends `room.snapshot` (the projection of current state). No event replay is needed.
+**Reconnect.** A client reconnects with its token. The server rebinds the new socket to the same player and sends the current views. No event replay is needed.
 
 ### 6.7 HTTP API
 
@@ -693,21 +692,21 @@ Leaderboard updates are throttled and batched under load.
 ### 7.1 Command and effect model
 
 ```ts
-reduce(session: Session, command: Command, now: number): { session: Session; effects: Effect[] }
+reduce(session: Session, command: Command, now: number, random: () => number): { session: Session; effects: Effect[] }
 ```
 
-- **Commands** come from players, the host, or timers: `join`, `answer.submit`, `buzz`, `turn.pass`, `hint.vote`, `game.start`, `question.next`, `question.cancel`, `judge.decide`, `timer.fired`, and so on.
-- **Effects** are descriptions of side effects: `broadcast`, `sendTo`, `scheduleTimer`, `cancelTimer`, `persist`, `log`. The server executes them; the engine never does.
+- **Commands** come from players, the host, or timers: `player.join`, `answer.submit`, `buzz`, `turn.pass`, `hint.vote`, `game.start`, `question.next`, `question.cancel`, `judge.decide`, `timer.fired`, and so on. Player commands about the question in play carry its `questionId`; the engine refuses a mismatch (`STALE_QUESTION`). Host commands may carry one; a stale host command is dropped and logged.
+- **Effects** are descriptions of side effects, and the set is closed: `broadcast` (only the four view projections in 6.6), `scheduleTimer`, `cancelTimer`, `persist`, `log` and `protocolError`. The server executes them; the engine never does.
 - Each `Room` on the server runs a **serial command queue**. Commands are applied one at a time, which removes answer-at-the-deadline races by construction.
-- Timers live in the server's scheduler. The engine emits `scheduleTimer({ id, at })`; when it fires, the server feeds back `timer.fired`.
+- Timers live in the server's scheduler. The engine emits `scheduleTimer({ id, at, purpose })`; when it fires, the server feeds back `timer.fired`. Purposes: `question`, `turn`, `buzzClaim`, `buzzAnswer`.
 
 ### 7.2 Phases
 
 **Session:** `lobby → running ⇄ paused → ended`.
 
-**Question run:** `preparing → open → closed → revealed`, with `cancelled` reachable from `preparing`, `open` or `closed`.
+**Question run:** `open → closed → revealed`, with `cancelled` reachable from `open` or `closed`. (`preparing` exists in the type but a question moves straight to `open`.)
 
-- `preparing`: content is sent early so images load; no answers are accepted. This keeps image-loading time from silently costing some players answer time.
+- **Preparing window.** A question with an image opens `IMAGE_PREPARE_MS` (3 seconds) after it is shown, so the image can load before the clock starts. It is expressed as `openedAt` being in the future, not as a separate phase and timer: the content is visible, answers, buzzes and passes are refused until `openedAt`, and every deadline is measured from it. Pausing shifts `openedAt` and the deadlines together.
 - `open`: the segment machine decides who may answer.
 - `closed`: answers are locked; host-judged answers may still be pending.
 - `revealed`: correct answer, deltas and leaderboard are shown.
@@ -757,6 +756,7 @@ All points are derived at close (or at resolution in buzzer and round-robin) and
   - `correct_d = max(minCorrect, correct + d × correctDelta)`
   - `incorrect_d = min(maxIncorrect, incorrect + d × incorrectDelta)`
 - Points are rounded to integers at the end.
+- **No-answer points** (`noAnswer`) are given only in everyone-answers rounds, to eligible players who did not answer. In a buzzer round only one player can answer at a time, so players who never buzzed are not penalised.
 - **Cancel** voids every ledger entry for the question. **Host adjust** appends an `adjust` entry.
 
 ### 7.6 Hints
@@ -796,7 +796,7 @@ Order is deliberate: contracts, then pure logic, then the server, then UI, then 
 
 **Exit:** `pnpm test` and CI pass on an empty skeleton; dev containers start.
 
-### Phase 1 — Data contracts (`packages/schema`)
+### Phase 1 — Data contracts (`packages/schema`) — done
 
 - Zod schemas and types for the quiz file, settings, scoring, questions and answers (section 6.1).
 - `validate.ts` cross-field rules; `migrate.ts` with the version scaffold; `resolve.ts` inheritance (6.2); `io.ts` export and import including `flatten`.
@@ -806,7 +806,9 @@ Order is deliberate: contracts, then pure logic, then the server, then UI, then 
 
 **Exit:** every fixture validates or fails with the expected JSON path; `export → import → export` is byte-stable; `resolve` has table-driven tests for every merge rule; invalid files never throw uncaught errors.
 
-### Phase 2 — Pure engine (`packages/engine`)
+### Phase 2 — Pure engine (`packages/engine`) — done
+
+Built, with these differences from the plan below: views replace events (ADR-0005), question ids on player messages, image questions open late instead of through a `preparing` timer, and kicked players are excluded from leaderboards and ties. All segments, hints, judging, pause, cancel and tie-breaks have scenario tests; every projection is checked against its schema.
 
 Build in this order, each with scenario tests on the fake clock:
 
@@ -822,6 +824,7 @@ Build in this order, each with scenario tests on the fake clock:
 
 ### Phase 3 — Server core (`apps/server`)
 
+- **Effect runner** (`effects/runEffects.ts`): turns the engine's four broadcast effects into projections (section 6.6), runs timers through the scheduler, and persists. It is the only place that knows which socket gets which view.
 - Config, logger, Fastify, Socket.IO gateway, channels (`public`, `host`, `player:{id}`).
 - `Room` actor (serial queue + engine + effect runner), `RoomManager`, room codes, scheduler, in-memory store behind `RoomStore`.
 - Handlers for join and rejoin by token, answer, buzz, pass, hint vote, and all host commands.
@@ -947,6 +950,12 @@ Two tests are non-negotiable because they protect the core promises:
 | 6 | Can a total go below zero | **Yes**, always. No floor and no setting |
 | 7 | Hint vote denominator | Online players who can still answer, with the `min(eligible, …)` guard |
 | 8 | Project name and package scope | `quizroom` / `@quizroom/*` |
+| 9 | Server messages | Views with a revision, not events (ADR-0005) |
+| 10 | Stale messages | `questionId` on every player message about the question in play; `STALE_QUESTION` when it does not match |
+| 11 | Buzzer `noAnswer` | Not applied to players who never buzzed |
+| 12 | Kicked players | Left out of the leaderboard, the public player list and tie detection; ledger history kept; cannot rejoin the lobby |
+| 13 | Image preparation | The question opens `IMAGE_PREPARE_MS` late (`openedAt` in the future) instead of a `preparing` phase with its own timer |
+| 14 | Engine effects | A closed set; the only broadcasts are the four view projections |
 
 ### Risks
 

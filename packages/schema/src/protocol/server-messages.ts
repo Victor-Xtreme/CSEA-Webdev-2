@@ -5,7 +5,8 @@ import { PrivatePlayerViewSchema } from "../views/private.js";
 import { HostViewSchema } from "../views/host.js";
 import { RevealViewSchema } from "../views/reveal.js";
 
-const envelope = <T extends string>(type: T, data: z.ZodTypeAny) => z.object({ type: z.literal(type), requestId: z.string().uuid().optional(), data }).strict();
+const envelope = <T extends string, D extends z.ZodType>(type: T, data: D) =>
+  z.object({ type: z.literal(type), requestId: z.uuid().optional(), data }).strict();
 
 export const ServerMessageSchema = z.discriminatedUnion("type", [
   envelope("room.joined", z.object({ role: z.enum(["host", "player", "spectator", "display"]), playerId: z.string().optional(), resumeToken: z.string().optional(), revision: z.number().int() }).strict()),

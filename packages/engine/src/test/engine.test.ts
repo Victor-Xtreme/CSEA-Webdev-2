@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { importQuiz, resolveQuiz, type Session } from "@quizroom/schema";
 import { reduce } from "../reduce.js";
+import { IMAGE_PREPARE_MS } from "../phases.js";
+import type { Command } from "../command.js";
 import { project, projectPublic, projectReveal } from "../project.js";
 import { createSeededRandom, optionOrder } from "../shuffle.js";
 import { leaderboard } from "../scoring/leaderboard.js";
@@ -37,13 +39,18 @@ function session(overrides: Partial<Session> = {}): Session {
   };
 }
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+/** Tests omit `questionId`; it defaults to the question currently in play, or can be given to test a stale message. */
+type TestCommand = DistributiveOmit<Command, "questionId"> & { questionId?: string };
+
 function run(
   state: Session,
-  command: Parameters<typeof reduce>[1],
+  command: TestCommand,
   at: number,
   random = () => 0,
 ): Session {
-  return reduce(state, command, at, random).session;
+  const questionId = command.questionId ?? state.questionRun?.questionId ?? "none";
+  return reduce(state, { ...command, questionId } as Command, at, random).session;
 }
 
 function withPlayers(state: Session, now = 1): Session {
@@ -79,15 +86,23 @@ describe("pure game engine scenarios", () => {
     state = run(state, { type: "question.next" }, 2100);
     expect(state.questionRun?.questionId).toBe("q2");
     expect(state.questionRun?.currentPlayerId).toBe("p1");
+    // q2 has an image, so it opens IMAGE_PREPARE_MS after it is shown; moves before that are ignored
+    expect(state.questionRun?.openedAt).toBe(2100 + IMAGE_PREPARE_MS);
     state = run(
       state,
       { type: "turn.pass", playerId: "p1", targetPlayerId: "p2" },
       2200,
     );
+    expect(state.questionRun?.currentPlayerId).toBe("p1");
+    state = run(
+      state,
+      { type: "turn.pass", playerId: "p1", targetPlayerId: "p2" },
+      6000,
+    );
     state = run(
       state,
       { type: "answer.submit", playerId: "p2", answer: "299792" },
-      3000,
+      7000,
     );
     expect(state.questionRun?.phase).toBe("revealed");
     expect(state.ledger.at(-1)?.points).toBe(7);
