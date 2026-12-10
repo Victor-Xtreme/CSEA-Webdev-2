@@ -15,6 +15,7 @@ export interface RoomConnectionOptions {
   hostToken?: string;
   resumeToken?: string;
   serverUrl?: string;
+  store?: typeof useRoomStore;
 }
 
 export interface RoomConnection {
@@ -28,6 +29,7 @@ const serverUrl = () => import.meta.env.VITE_SERVER_URL || window.location.origi
 
 export function createRoomConnection(options: RoomConnectionOptions): RoomConnection {
   const roomCode = options.roomCode.trim().toUpperCase();
+  const store = options.store ?? useRoomStore;
   const clock = new ClockSynchronizer();
   let pingSentAt: number | undefined;
   const socket = io(options.serverUrl ?? serverUrl(), {
@@ -41,11 +43,11 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
       ? { roomCode, hostToken: options.hostToken }
       : {},
   });
-  useRoomStore.getState().setRoom(roomCode, options.role);
-  useRoomStore.getState().setStatus("connecting");
+  store.getState().setRoom(roomCode, options.role);
+  store.getState().setStatus("connecting");
 
   socket.on("connect", () => {
-    useRoomStore.getState().setStatus("connected");
+    store.getState().setStatus("connected");
     if (options.role === "host") return;
     const token = options.role === "player"
       ? options.resumeToken ?? loadResumeToken(roomCode)
@@ -66,34 +68,34 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
             },
           };
     void send(message).then((ack) => {
-      if ("serverMessage" in ack && ack.serverMessage) applyMessage(ack.serverMessage);
+      if ("serverMessage" in ack && ack.serverMessage) applyMessage(ack.serverMessage, store);
       if (!ack.ok) {
-        useRoomStore.getState().setError(ack.message ?? "Could not join this room");
-        if (token) useRoomStore.getState().clearViews();
+        store.getState().setError(ack.message ?? "Could not join this room");
+        if (token) store.getState().clearViews();
       }
     }).catch((error: unknown) => {
-      useRoomStore.getState().setError(error instanceof Error ? error.message : "Connection failed");
+      store.getState().setError(error instanceof Error ? error.message : "Connection failed");
     });
     syncClock();
   });
-  socket.on("disconnect", () => useRoomStore.getState().setStatus("reconnecting"));
+  socket.on("disconnect", () => store.getState().setStatus("reconnecting"));
   socket.on("connect_error", (error) => {
-    useRoomStore.getState().setStatus("reconnecting");
-    useRoomStore.getState().setError(error.message);
+    store.getState().setStatus("reconnecting");
+    store.getState().setError(error.message);
   });
   socket.on("server.message", (raw: unknown) => {
     const parsed = ServerMessageSchema.safeParse(raw);
     if (!parsed.success) return;
     if (parsed.data.type === "pong" && pingSentAt !== undefined) {
       const receivedAt = Date.now();
-      useRoomStore.getState().setClockOffset(clock.observe({
+      store.getState().setClockOffset(clock.observe({
         sentAt: pingSentAt,
         receivedAt,
         serverTime: parsed.data.data.serverTime,
       }));
       pingSentAt = undefined;
     }
-    applyMessage(parsed.data);
+    applyMessage(parsed.data, store);
   });
 
   async function send(raw: ClientMessage): Promise<MessageAck> {
@@ -123,14 +125,14 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     disconnect() {
       window.clearInterval(clockTimer);
       socket.disconnect();
-      useRoomStore.getState().setStatus("disconnected");
+      store.getState().setStatus("disconnected");
     },
   };
 }
 
-function applyMessage(message: ServerMessage) {
-  useRoomStore.getState().applyServerMessage(message);
-  const state = useRoomStore.getState();
+function applyMessage(message: ServerMessage, store: typeof useRoomStore) {
+  store.getState().applyServerMessage(message);
+  const state = store.getState();
   if (message.type === "room.joined" && message.data.resumeToken && state.roomCode)
     saveResumeToken(state.roomCode, message.data.resumeToken);
 }

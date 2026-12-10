@@ -38,7 +38,8 @@ const initialState = {
   privateRevision: -1,
 };
 
-export const useRoomStore = create<RoomState>((set) => ({
+export function createRoomStore() {
+  return create<RoomState>((set) => ({
   ...initialState,
   setStatus: (status) => set({ status }),
   setRoom: (roomCode, role) => set({
@@ -83,7 +84,10 @@ export const useRoomStore = create<RoomState>((set) => ({
   setError: (error) => set({ error }),
   clearViews: () => set({ publicView: undefined, privateView: undefined, hostView: undefined, revealView: undefined, privateRevision: -1 }),
   reset: () => set({ ...initialState }),
-}));
+  }));
+}
+
+export const useRoomStore = createRoomStore();
 
 export function resetRoomStore() {
   useRoomStore.getState().reset();
