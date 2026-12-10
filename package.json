@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@12.24.0",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web/tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "simulate:game": "tsx scripts/simulate-game.ts",
