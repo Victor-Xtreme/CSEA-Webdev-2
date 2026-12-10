@@ -27,3 +27,7 @@ export class ClockSynchronizer {
     return this.#offsetMs;
   }
 }
+
+export function secondsRemaining(deadlineAt: number, localNow: number, serverOffsetMs: number) {
+  return Math.max(0, Math.ceil((deadlineAt - (localNow + serverOffsetMs)) / 1000));
+}
