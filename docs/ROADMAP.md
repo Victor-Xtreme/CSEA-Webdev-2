@@ -824,7 +824,7 @@ Build in this order, each with scenario tests on the fake clock:
 
 ### Phase 3 — Server core (`apps/server`)
 
-In progress: the serialized room actor, in-memory room store/manager, timer scheduler, effect-to-view runner, protocol-to-command dispatcher, rate limiter, time helper, and health endpoint are implemented. Fastify/Socket.IO, persistence, authenticated join/rejoin, and end-to-end simulation remain.
+In progress: the serialized room actor, in-memory room manager/store, Fastify and Socket.IO gateway, host-token authentication, player join/rejoin, effect-to-view runner, rate limiter, timer scheduler, and health endpoint are implemented. Durable persistence, quiz CRUD/export routes, and end-to-end simulation remain.
 
 - **Effect runner** (`effects/runEffects.ts`): turns the engine's four broadcast effects into projections (section 6.6), runs timers through the scheduler, and persists. It is the only place that knows which socket gets which view.
 - Config, logger, Fastify, Socket.IO gateway, channels (`public`, `host`, `player:{id}`).

@@ -11,4 +11,5 @@ export * from "./segments/roundRobin.js";
 export * from "./hints.js";
 export * from "./shuffle.js";
 export * from "./tiebreak.js";
+export * from "./players.js";
 export * from "./project.js";

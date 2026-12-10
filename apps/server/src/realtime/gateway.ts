@@ -107,6 +107,7 @@ export async function dispatchClientMessage(
   room: Room,
   raw: unknown,
   identity: ConnectionIdentity,
+  expectedRevision?: number,
 ): Promise<DispatchResult> {
   const parsed = ClientMessageSchema.safeParse(raw);
   if (!parsed.success)
@@ -118,7 +119,15 @@ export async function dispatchClientMessage(
   try {
     const command = toCommand(parsed.data, identity);
     if (!command) return { ok: false, handled: false };
-    await room.dispatch(command);
+    if (expectedRevision !== undefined) {
+      const applied = await room.dispatchIfRevision(command, expectedRevision);
+      if (!applied)
+        return {
+          ok: false,
+          code: "CONFLICT",
+          message: "Session changed; refresh the host view before retrying",
+        };
+    } else await room.dispatch(command);
     return { ok: true };
   } catch (error) {
     if (error instanceof Error && error.message === "Player identity required")

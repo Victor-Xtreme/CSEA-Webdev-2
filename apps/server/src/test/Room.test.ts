@@ -41,4 +41,21 @@ describe("Room", () => {
       "Room is closed",
     );
   });
+
+  it("checks expected revisions in the serialized command queue", async () => {
+    const room = new Room(testSession(), async () => {});
+    const first = room.dispatchIfRevision(
+      { type: "player.join", playerId: "p1", displayName: "One" },
+      0,
+    );
+    const stale = room.dispatchIfRevision(
+      { type: "player.join", playerId: "p2", displayName: "Two" },
+      0,
+    );
+
+    await expect(first).resolves.toBe(true);
+    await expect(stale).resolves.toBe(false);
+    expect(Object.keys(room.session.players)).toEqual(["p1"]);
+    expect(room.session.revision).toBe(1);
+  });
 });

@@ -26,4 +26,8 @@ export class RateLimiter {
     for (const [key, bucket] of this.#buckets)
       if (time - bucket.startedAt >= this.windowMs) this.#buckets.delete(key);
   }
+
+  forget(key: string) {
+    this.#buckets.delete(key);
+  }
 }

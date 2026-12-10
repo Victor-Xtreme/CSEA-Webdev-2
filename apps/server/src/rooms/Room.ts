@@ -27,15 +27,35 @@ export class Room {
   }
 
   dispatch(command: Command): Promise<void> {
+    return this.#enqueue(command).then(() => undefined);
+  }
+
+  dispatchIfRevision(
+    command: Command,
+    expectedRevision: number,
+  ): Promise<boolean> {
+    return this.#enqueue(command, expectedRevision);
+  }
+
+  #enqueue(command: Command, expectedRevision?: number): Promise<boolean> {
     if (this.#closed) return Promise.reject(new Error("Room is closed"));
     const task = this.#queue.then(async () => {
+      if (
+        expectedRevision !== undefined &&
+        expectedRevision !== this.#session.revision
+      )
+        return false;
       const result = reduce(this.#session, command, this.now(), this.random);
       this.#session = result.session;
       await this.runEffects(this.#session, result.effects, (next) =>
         this.dispatch(next),
       );
+      return true;
     });
-    this.#queue = task.catch(() => undefined);
+    this.#queue = task.then(
+      () => undefined,
+      () => undefined,
+    );
     return task;
   }
 
