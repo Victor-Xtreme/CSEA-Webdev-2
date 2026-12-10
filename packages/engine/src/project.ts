@@ -81,6 +81,8 @@ function publicQuestion(session: Session): PublicView["question"] {
             playerId: run.currentPlayerId,
             passCount: run.passCount,
             maxPasses: round.turn.maxPasses,
+          passTo: round.turn.passTo,
+          allowCancel: round.turn.allowCancel,
           }
         : null,
     buzz:
@@ -123,6 +125,7 @@ export function projectPublic(session: Session): PublicView {
       })),
     answeredCount: run ? Object.keys(run.attempts).length : 0,
     eligibleCount: run?.eligiblePlayerIds.length ?? 0,
+    answeredPlayerIds: run ? Object.keys(run.attempts) : [],
     leaderboard: rows.map((row) => ({
       playerId: row.playerId,
       displayName: session.players[row.playerId]?.displayName ?? "Player",

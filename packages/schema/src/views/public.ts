@@ -43,6 +43,8 @@ export const PublicViewSchema = z
             playerId: z.string(),
             passCount: z.number().int().nonnegative(),
             maxPasses: z.number().int().nonnegative(),
+            passTo: z.array(z.enum(["random", "selected"])),
+            allowCancel: z.boolean(),
           })
           .strict()
           .nullable(),
@@ -116,6 +118,7 @@ export const PublicViewSchema = z
     ),
     answeredCount: z.number().int().nonnegative(),
     eligibleCount: z.number().int().nonnegative(),
+    answeredPlayerIds: z.array(z.string()),
     leaderboard: z.array(
       z
         .object({

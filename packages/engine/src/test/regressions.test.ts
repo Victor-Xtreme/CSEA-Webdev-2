@@ -242,7 +242,7 @@ describe("what the public view now says", () => {
     expect(projectPublic(state).question).toMatchObject({
       segment: "roundRobin", tiebreak: false, buzz: null,
       stakes: { ifCorrect: 10, ifIncorrect: -5 },
-      turn: { playerId: "p1", passCount: 0, maxPasses: 2 },
+      turn: { playerId: "p1", passCount: 0, maxPasses: 2, passTo: ["random", "selected"], allowCancel: true },
       hintProgress: { total: 0, votes: 0, needed: 0 },
     });
     state = run(state, { type: "turn.pass", playerId: "p1", targetPlayerId: "p2" }, 5000);
@@ -267,6 +267,14 @@ describe("what the public view now says", () => {
     expect(projectPublic(state).question?.hintProgress).toEqual({ total: 1, votes: 0, needed: 2 });
     state = run(state, { type: "hint.vote", playerId: "p1", hintIndex: 0 }, 11);
     expect(projectPublic(state).question?.hintProgress).toEqual({ total: 1, votes: 1, needed: 2 });
+  });
+
+  it("publishes answered player ids without exposing submitted answers", () => {
+    let state = run(withPlayers(session()), { type: "game.start" }, 10);
+    state = run(state, answer("p1", ["b"]), 1000);
+    const view = projectPublic(state);
+    expect(view.answeredPlayerIds).toEqual(["p1"]);
+    expect(JSON.stringify(view)).not.toContain('"answer":"b"');
   });
 });
 
