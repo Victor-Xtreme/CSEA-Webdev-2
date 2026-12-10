@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 2 done; Phase 3 server foundations in progress. Updated 2026-12-10 to match the code: views replace events (ADR-0005), question ids on every player message, and the other changes recorded in section 12.
+> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 3 done; Phases 4 to 5 in progress. Updated 2026-12-10 to match the code: views replace events (ADR-0005), question ids on every player message, and the other changes recorded in section 12.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
