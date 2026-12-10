@@ -58,7 +58,10 @@ function publicQuestion(session: Session): PublicView["question"] {
     prompt: question.prompt,
     type: question.type,
     ...(question.type === "mcq"
-      ? { options: question.options.map(({ id, text }) => ({ id, text })) }
+      ? {
+          options: question.options.map(({ id, text }) => ({ id, text })),
+          multiple: question.correct.length > 1,
+        }
       : {}),
     hints: (question.hints ?? []).flatMap((text, index) =>
       run.revealedHintIndexes.includes(index) ? [{ index, text }] : [],

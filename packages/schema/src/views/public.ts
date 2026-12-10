@@ -78,6 +78,7 @@ export const PublicViewSchema = z
               })
               .strict(),
             type: z.enum(["mcq", "text", "trueFalse", "numeric"]),
+            multiple: z.boolean().optional(),
             options: z
               .array(
                 z

@@ -224,6 +224,19 @@ describe("kicked players", () => {
 });
 
 describe("what the public view now says", () => {
+  it("marks multi-select questions without exposing their answer key", () => {
+    const quiz = exampleQuiz();
+    const question = quiz.rounds[0]!.questions[0]!;
+    if (question.type !== "mcq") throw new Error("Expected the first fixture question to be MCQ");
+    question.correct = ["a", "b"];
+    const state = run(withPlayers(session({ quiz })), { type: "game.start" }, 10);
+    const content = projectPublic(state).question?.content;
+    expect(content?.type).toBe("mcq");
+    if (content?.type !== "mcq") throw new Error("Expected public MCQ content");
+    expect(content.multiple).toBe(true);
+    expect(JSON.stringify(content)).not.toContain('"correct"');
+  });
+
   it("shows whose turn it is and what is at stake in a round-robin round", () => {
     let state = run(withPlayers(roundRobinOnly()), { type: "game.start" }, 10);
     expect(projectPublic(state).question).toMatchObject({
