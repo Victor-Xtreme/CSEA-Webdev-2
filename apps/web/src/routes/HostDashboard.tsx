@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { validateQuiz, type Quiz } from "@quizroom/schema";
 import { ApiError, hostApi, type QuizRecord, type QuizSummary } from "../net/api.js";
 import { loadHostToken, saveHostToken } from "../net/reconnect.js";
+import { QuizBuilder } from "./QuizBuilder.js";
 
 export function starterQuiz(): Quiz {
   return {
@@ -44,6 +45,7 @@ export function HostDashboard() {
   const [draft, setDraft] = useState(() => JSON.stringify(starterQuiz(), null, 2));
   const [status, setStatus] = useState("Loading your quiz library…");
   const [busy, setBusy] = useState(false);
+  const [visualMode, setVisualMode] = useState(true);
   const parsed = useMemo(() => {
     try {
       const result = validateQuiz(JSON.parse(draft) as unknown);
@@ -200,11 +202,22 @@ export function HostDashboard() {
           <div className="editor-heading"><div><p className="eyebrow">{selected ? "EDIT QUIZ" : "NEW DRAFT"}</p><h2>{selected?.title ?? "Build a quiz"}</h2></div>
             {selected && <button className="text-button danger" onClick={() => void deleteCurrent()}>Delete</button>}
           </div>
+          <div className="editor-mode" role="tablist" aria-label="Quiz editor mode">
+            <button role="tab" aria-selected={visualMode} className={visualMode ? "active" : ""} onClick={() => setVisualMode(true)}>Visual builder</button>
+            <button role="tab" aria-selected={!visualMode} className={!visualMode ? "active" : ""} onClick={() => setVisualMode(false)}>JSON</button>
+          </div>
+          {visualMode && parsed.quiz
+            ? <QuizBuilder quiz={parsed.quiz} onChange={(quiz) => setDraft(JSON.stringify(quiz, null, 2))} />
+            : <>
           <label className="field-label" htmlFor="quiz-json">Quiz definition (JSON)</label>
           <textarea id="quiz-json" spellCheck={false} value={draft} onChange={(event) => setDraft(event.currentTarget.value)} aria-describedby="quiz-validation" />
           <div id="quiz-validation" className={parsed.errors ? "validation-error" : "validation-ok"} aria-live="polite">
             {parsed.errors ? parsed.errors.slice(0, 3).join(" · ") : "Quiz structure is valid"}
           </div>
+            </>}
+          {visualMode && <div className={parsed.errors ? "validation-error" : "validation-ok"} role="status">
+            {parsed.errors ? parsed.errors.slice(0, 3).join(" · ") : "Quiz structure is valid"}
+          </div>}
           <div className="editor-actions">
             <button className="button button-primary" disabled={busy || !parsed.quiz} onClick={() => void saveQuiz()}>{selected ? "Save changes" : "Save quiz"}</button>
             {selected && <>
@@ -213,7 +226,7 @@ export function HostDashboard() {
               <button className="button button-secondary" disabled={busy} onClick={() => void launchRoom()}>Create room</button>
             </>}
           </div>
-          <p className="editor-help">Edit rounds, questions, timing, scoring, hints, and answer keys in the quiz definition. The server validates every saved quiz.</p>
+          <p className="editor-help">Use the visual builder for common quiz edits, or JSON mode for segment-specific settings, hints, images, and advanced options. The server validates every saved quiz.</p>
         </section>
       </div>
       <p className="back-link"><Link to="/">← Back home</Link></p>
