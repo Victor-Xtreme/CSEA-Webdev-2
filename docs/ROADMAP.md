@@ -477,72 +477,65 @@ Merge rules:
 
 ### 6.3 Runtime model (one live session)
 
+The schema package's `Session`, `PlayerState`, `QuestionRun`, `Attempt`, and `LedgerEntry` types are the runtime contract. The engine uses these same names and shapes; database column names are mapped separately in the persistence layer.
+
 ```ts
-export type Session = {
-  id: string;
-  code: string;                       // room code
-  quiz: ResolvedQuiz;                 // frozen snapshot at start
-  hostId: string;
-  status: "lobby" | "running" | "paused" | "ended";
-  players: Record<PlayerId, Player>;
-  cursor: { roundIdx: number; questionIdx: number } | null;
-  run: QuestionRun | null;            // the question currently in play
+export interface Session {
+  id: SessionId;
+  roomCode: string;
+  phase: "lobby" | "running" | "paused" | "ended";
+  quiz: ResolvedQuiz;
+  players: Record<PlayerId, PlayerState>;
+  currentRoundIndex: number;
+  currentQuestionIndex: number;
+  questionRun: QuestionRun | null;
   ledger: LedgerEntry[];
-  seq: number;                        // increments on every server message
-  tie?: { eligible: PlayerId[] };     // set while a tie-break is active
-};
+  createdAt: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  revision: number;
+  tieBreakEligiblePlayerIds?: PlayerId[] | null;
+  pauseStartedAt?: number | null;
+  kickedPlayerIds?: PlayerId[];
+  tieBreakStalemate?: boolean;
+  winnerPlayerId?: PlayerId | null;
+}
 
-export type Player = {
+export interface PlayerState {
   id: PlayerId;
-  name: string;
-  tokenHash: string;                  // the secret token is never stored in clear
-  online: boolean;
-  kicked: boolean;
+  displayName: string;
+  connected: boolean;
   joinedAt: number;
-};
+  lastSeenAt: number;
+}
 
-export type QuestionRun = {
-  questionId: string;
-  phase: "preparing" | "open" | "closed" | "revealed" | "cancelled";
-  opensAt: number;                    // server epoch ms
-  closesAt: number | null;            // null while paused
-  remainingMs?: number;               // set while paused
-  attempts: Attempt[];
-  hints: { revealed: number; votes: PlayerId[] };
-  segment: SegmentRun;
-  shuffleSeed: string;
-};
+export interface Attempt {
+  playerId: PlayerId;
+  submittedAt: number;
+  answer: string | string[] | boolean | number;
+  result: "correct" | "incorrect" | "pending";
+  elapsedMs: number;
+  points?: number;
+}
 
-export type SegmentRun =
-  | { kind: "everyone" }
-  | { kind: "buzzer"; state: "open" | "claimed"; claimedBy?: PlayerId; answerDeadline?: number; lockedOut: PlayerId[] }
-  | { kind: "roundRobin"; turnPlayerId: PlayerId; passDepth: number; hadQuestion: PlayerId[]; deadline: number };
-
-export type Attempt = {
+export interface LedgerEntry {
   id: string;
   playerId: PlayerId;
-  questionId: string;
-  answer: Answer;                     // discriminated by question type
-  receivedAt: number;                 // server time
-  elapsedMs: number;                  // since the question or turn opened
-  passDepth: number;                  // 0 unless roundRobin
-  verdict: "pending" | "correct" | "incorrect" | "void";
-};
-
-export type LedgerEntry = {
-  id: string;
-  playerId: PlayerId;
-  questionId: string | null;          // null for manual adjustments
+  questionId: QuestionId | null;
   attemptId?: string;
-  kind: "correct" | "incorrect" | "noAnswer" | "adjust";
+  kind: "award" | "void" | "adjustment";
   points: number;
+  voidsEntryId?: string;
   reason?: string;
+  createdAt: number;
+  createdBy: "engine" | "host";
   voided: boolean;
-  at: number;
-};
+}
 ```
 
-Leaderboard total = the plain sum of non-voided ledger entries per player. There is no floor: a total can go negative.
+`QuestionRun` tracks lifecycle phase, segment phase, per-player attempts, eligibility, buzzer/turn state, hint votes, and timing. Its concrete fields are defined in `packages/schema/src/session/types.ts` so the engine, host projection, and schema do not maintain separate variants. Leaderboard total = the plain sum of non-voided ledger entries per player. There is no floor: a total can go negative.
+
+The host projection includes tie-break stalemate, eligible player IDs, winner, and whether the host can resolve the tie. Host identity tokens remain in the transport/authentication layer and are not stored in `PlayerState`.
 
 ### 6.4 Database (Postgres)
 
@@ -622,6 +615,8 @@ Rules that exist to prevent leaks:
 **Host views.** The host receives `host.question` (the question with answers, accepted list, tolerance, all hints) and a live stream of attempts, plus judge requests for `judge: "host"` text answers.
 
 ### 6.6 Protocol
+
+The message inventory below is the planned transport protocol. The implemented Zod envelope names and payloads are documented in [`docs/protocol.md`](./protocol.md); keep that document aligned with `packages/schema/src/protocol/client-messages.ts` and `server-messages.ts`. Implemented client actions include round-robin pass/cancel, forced hint reveal, score adjustment, and tie-break resolution.
 
 Message naming is `domain.action`. Every server message carries `seq` and `serverTime`. Clients include `questionId` on anything question-scoped so stale messages are rejected rather than misapplied.
 

@@ -13,6 +13,9 @@ export const HostViewSchema = z
         revision: z.number().int(),
         startedAt: z.number().nullable(),
         finishedAt: z.number().nullable(),
+        tieBreakStalemate: z.boolean(),
+        tieBreakEligiblePlayerIds: z.array(z.string()),
+        winnerPlayerId: z.string().nullable(),
       })
       .strict(),
     players: z.array(
@@ -104,6 +107,7 @@ export const HostViewSchema = z
         canPause: z.boolean(),
         canResume: z.boolean(),
         canCancelQuestion: z.boolean(),
+        canResolveTiebreak: z.boolean(),
       })
       .strict(),
   })

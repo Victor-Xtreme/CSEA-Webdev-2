@@ -203,6 +203,9 @@ export function projectHost(session: Session): HostView {
       revision: session.revision,
       startedAt: session.startedAt,
       finishedAt: session.finishedAt,
+      tieBreakStalemate: session.tieBreakStalemate ?? false,
+      tieBreakEligiblePlayerIds: session.tieBreakEligiblePlayerIds ?? [],
+      winnerPlayerId: session.winnerPlayerId ?? null,
     },
     players: Object.values(session.players),
     questionRun: run,
@@ -215,6 +218,8 @@ export function projectHost(session: Session): HostView {
       canPause: session.phase === "running",
       canResume: session.phase === "paused",
       canCancelQuestion: session.phase === "running" && Boolean(run),
+      canResolveTiebreak:
+        session.phase === "running" && Boolean(session.tieBreakStalemate),
     },
   };
 }

@@ -44,6 +44,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     z.object({ hintIndex: z.number().int().min(0) }).strict(),
   ),
   message(
+    "player.turnPass",
+    z.object({ targetPlayerId: z.string().optional() }).strict(),
+  ),
+  message("player.turnCancel", z.object({}).strict()),
+  message(
     "host.createRoom",
     z.object({ quiz: z.unknown(), roomCode: z.string().optional() }).strict(),
   ),
@@ -78,6 +83,24 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
         expectedRevision: z.number().int().optional(),
       })
       .strict(),
+  ),
+  message(
+    "host.hintReveal",
+    z.object({ hintIndex: z.number().int().min(0).optional() }).strict(),
+  ),
+  message(
+    "host.scoreAdjust",
+    z
+      .object({
+        playerId: z.string(),
+        points: z.number(),
+        reason: z.string().min(1).max(200),
+      })
+      .strict(),
+  ),
+  message(
+    "host.resolveTiebreak",
+    z.object({ winnerPlayerId: z.string().optional() }).strict(),
   ),
 ]);
 
