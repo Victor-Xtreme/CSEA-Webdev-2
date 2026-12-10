@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 2 done; Phase 3 (server core) next. Updated 2026-12-10 to match the code: views replace events (ADR-0005), question ids on every player message, and the other changes recorded in section 12.
+> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 2 done; Phase 3 server foundations in progress. Updated 2026-12-10 to match the code: views replace events (ADR-0005), question ids on every player message, and the other changes recorded in section 12.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
@@ -823,6 +823,8 @@ Build in this order, each with scenario tests on the fake clock:
 **Exit:** scripted whole-game scenarios pass for each segment; a property test shows totals equal the sum of non-voided ledger entries after any command sequence; no player-facing projection contains `correct`, `accepted`, `tolerance` or unrevealed hints.
 
 ### Phase 3 — Server core (`apps/server`)
+
+In progress: the serialized room actor, in-memory room store/manager, timer scheduler, effect-to-view runner, protocol-to-command dispatcher, rate limiter, time helper, and health endpoint are implemented. Fastify/Socket.IO, persistence, authenticated join/rejoin, and end-to-end simulation remain.
 
 - **Effect runner** (`effects/runEffects.ts`): turns the engine's four broadcast effects into projections (section 6.6), runs timers through the scheduler, and persists. It is the only place that knows which socket gets which view.
 - Config, logger, Fastify, Socket.IO gateway, channels (`public`, `host`, `player:{id}`).
