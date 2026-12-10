@@ -3,6 +3,7 @@ import type { Quiz } from "@quizroom/schema";
 type QuizRound = Quiz["rounds"][number];
 type QuizQuestion = QuizRound["questions"][number];
 export type EditorQuestionType = QuizQuestion["type"];
+export type EditorSegment = QuizRound["segment"];
 
 export function newQuestion(type: EditorQuestionType = "trueFalse", index = 1, existing?: QuizQuestion): QuizQuestion {
   const base = {
@@ -37,6 +38,28 @@ export function newEveryoneRound(index = 1): QuizRound {
   };
 }
 
+export function changeRoundSegment(round: QuizRound, segment: EditorSegment): QuizRound {
+  const base = {
+    id: round.id,
+    title: round.title,
+    questions: round.questions,
+    ...(round.defaults ? { defaults: round.defaults } : {}),
+    ...(segment === "buzzer" && round.tiebreak ? { tiebreak: round.tiebreak } : {}),
+  };
+  switch (segment) {
+    case "everyone":
+      return { ...base, segment, closeWhenAllAnswered: true };
+    case "buzzer":
+      return { ...base, segment, buzz: { answerWindowSec: 10, lockoutAfterWrong: true } };
+    case "roundRobin":
+      return {
+        ...base,
+        segment,
+        turn: { order: "sequential", passTo: ["random", "selected"], allowCancel: true, maxPasses: 3, onAllPassed: "reveal", onWrong: "close" },
+      };
+  }
+}
+
 export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Quiz): void }) {
   const changeRound = (roundIndex: number, update: (round: QuizRound) => QuizRound) => {
     const next = structuredClone(quiz);
@@ -64,8 +87,25 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
         <section className="builder-round" key={round.id}>
           <div className="builder-round-heading">
             <label>Round {roundIndex + 1}<input value={round.title} maxLength={300} onChange={(event) => changeRound(roundIndex, (current) => ({ ...current, title: event.currentTarget.value }))} /></label>
+            <label>Segment<select value={round.segment} onChange={(event) => changeRound(roundIndex, (current) => changeRoundSegment(current, event.currentTarget.value as EditorSegment))}>
+              <option value="everyone">Everyone answers</option><option value="roundRobin">Round robin</option><option value="buzzer">Buzzer</option>
+            </select></label>
             <button className="text-button danger" disabled={quiz.rounds.length <= 1} onClick={() => onChange({ ...quiz, rounds: quiz.rounds.filter((_, index) => index !== roundIndex) })}>Remove round</button>
           </div>
+          {round.segment === "buzzer" && <div className="segment-settings">
+            <label>Answer window (seconds)<input type="number" min={1} max={3600} value={round.buzz.answerWindowSec} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, buzz: { ...current.buzz, answerWindowSec: Number(event.currentTarget.value) } } : current)} /></label>
+            <label className="inline-check"><input type="checkbox" checked={round.buzz.lockoutAfterWrong} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, buzz: { ...current.buzz, lockoutAfterWrong: event.currentTarget.checked } } : current)} /> Lock out after a wrong answer</label>
+            <label className="inline-check"><input type="checkbox" checked={Boolean(round.tiebreak)} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, ...(event.currentTarget.checked ? { tiebreak: true } : { tiebreak: undefined }) } : current)} /> Use as a tie-break</label>
+          </div>}
+          {round.segment === "roundRobin" && <div className="segment-settings">
+            <label>Turn order<select value={round.turn.order} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, order: event.currentTarget.value as "sequential" | "random" } } : current)}><option value="sequential">In join order</option><option value="random">Random</option></select></label>
+            <label>Maximum passes<input type="number" min={0} max={100} value={round.turn.maxPasses} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, maxPasses: Number(event.currentTarget.value) } } : current)} /></label>
+            <label>When everyone passes<select value={round.turn.onAllPassed} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, onAllPassed: event.currentTarget.value as "reveal" | "cancel" } } : current)}><option value="reveal">Reveal answer</option><option value="cancel">Cancel question</option></select></label>
+            <label>When an answer is wrong<select value={round.turn.onWrong} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, onWrong: event.currentTarget.value as "pass" | "close" } } : current)}><option value="close">Close question</option><option value="pass">Pass to next player</option></select></label>
+            <label className="inline-check"><input type="checkbox" checked={round.turn.passTo.includes("random")} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, passTo: event.currentTarget.checked ? [...new Set([...current.turn.passTo, "random" as const])] : current.turn.passTo.filter((option) => option !== "random") } } : current)} /> Allow random pass</label>
+            <label className="inline-check"><input type="checkbox" checked={round.turn.passTo.includes("selected")} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, passTo: event.currentTarget.checked ? [...new Set([...current.turn.passTo, "selected" as const])] : current.turn.passTo.filter((option) => option !== "selected") } } : current)} /> Allow selected pass</label>
+            <label className="inline-check"><input type="checkbox" checked={round.turn.allowCancel} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, allowCancel: event.currentTarget.checked } } : current)} /> Allow cancel</label>
+          </div>}
           {round.questions.map((question, questionIndex) => (
             <article className="builder-question" key={question.id}>
               <div className="builder-question-heading">

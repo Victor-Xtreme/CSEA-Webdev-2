@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateQuiz } from "@quizroom/schema";
 import { starterQuiz } from "./HostDashboard.js";
-import { newEveryoneRound, newQuestion } from "./QuizBuilder.js";
+import { changeRoundSegment, newEveryoneRound, newQuestion } from "./QuizBuilder.js";
 
 describe("visual quiz builder defaults", () => {
   it("creates a valid starter quiz", () => {
@@ -21,5 +21,14 @@ describe("visual quiz builder defaults", () => {
     const quiz = starterQuiz();
     quiz.rounds = [newEveryoneRound()];
     expect(validateQuiz(quiz).success).toBe(true);
+  });
+
+  it("creates valid buzzer and round-robin round settings", () => {
+    for (const segment of ["everyone", "roundRobin", "buzzer"] as const) {
+      const quiz = starterQuiz();
+      quiz.rounds = [changeRoundSegment(newEveryoneRound(), segment)];
+      if (segment === "buzzer") quiz.rounds[0] = { ...quiz.rounds[0]!, tiebreak: true };
+      expect(validateQuiz(quiz).success).toBe(true);
+    }
   });
 });
