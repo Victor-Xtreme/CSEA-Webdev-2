@@ -20,6 +20,7 @@ export function PlayerRoom() {
   const [answer, setAnswer] = useState<string | number | boolean | string[]>("");
   const [submitting, setSubmitting] = useState(false);
   const [answerError, setAnswerError] = useState("");
+  const [selectedPassTarget, setSelectedPassTarget] = useState("");
   const displayName = searchParams.get("name") ?? "";
   const question = publicView?.question;
 
@@ -39,6 +40,7 @@ export function PlayerRoom() {
     setAnswer("");
     setSubmitting(false);
     setAnswerError("");
+    setSelectedPassTarget("");
   }, [question?.content.questionId]);
 
   const secondsLeft = useMemo(() => {
@@ -60,7 +62,7 @@ export function PlayerRoom() {
 
   function submitAnswer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!question || answer === "") return;
+    if (!question || answer === "" || (Array.isArray(answer) && answer.length === 0)) return;
     void send({ type: "player.answer", data: { questionId: question.content.questionId, answer } });
   }
 
@@ -80,18 +82,40 @@ export function PlayerRoom() {
           <div className="question-timer" aria-label={secondsLeft === null ? "Timer" : `${secondsLeft} seconds remaining`}>{secondsLeft ?? "—"}<small>{secondsLeft === 1 ? "second" : "seconds"}</small></div>
           <p className="eyebrow">{question.segment.toUpperCase()}</p>
           <h1>{question.content.prompt.text}</h1>
-          {question.content.prompt.image && <img className="question-image" src={question.content.prompt.image.url} alt={question.content.prompt.image.description} onError={(event) => { event.currentTarget.hidden = true; }} />}
+          {question.content.prompt.image && <QuestionImage key={question.content.questionId} image={question.content.prompt.image} />}
           {!privateView?.submitted && <form className="answer-form" onSubmit={submitAnswer}>
             <AnswerInput question={question} value={answer} onChange={setAnswer} disabled={!privateView?.canAnswer || submitting} />
-            {privateView?.canAnswer && <button className="button button-primary answer-submit" type="submit" disabled={submitting || answer === ""}>{submitting ? "Sending…" : "Lock in answer"}</button>}
+            {privateView?.canAnswer && <button className="button button-primary answer-submit" type="submit" disabled={submitting || answer === "" || (Array.isArray(answer) && answer.length === 0)}>{submitting ? "Sending…" : "Lock in answer"}</button>}
           </form>}
+          {privateView?.canBuzz && <button className="button button-primary segment-action" disabled={submitting} onClick={() => void send({ type: "player.buzz", data: { questionId: question.content.questionId } })}>Buzz in</button>}
+          {privateView?.buzzPosition && <p className="segment-status">You’re number {privateView.buzzPosition} in the buzz queue.</p>}
+          {question.buzz?.claimedBy && <p className="segment-status">{publicView.players.find((player) => player.id === question.buzz?.claimedBy)?.displayName ?? "A player"} has the floor.</p>}
+          {privateView?.isCurrentTurn && <p className="segment-status your-turn">It’s your turn to answer.</p>}
+          {privateView?.canPass && question.turn && <div className="pass-menu">
+            <span>Pass the question</span>
+            {question.turn.passTo.includes("random") && <button className="button button-secondary" disabled={submitting} onClick={() => void send({ type: "player.pass", data: { questionId: question.content.questionId } })}>Pass randomly</button>}
+            {question.turn.passTo.includes("selected") && <>
+              <select aria-label="Choose a player to pass to" value={selectedPassTarget} onChange={(event) => setSelectedPassTarget(event.currentTarget.value)}>
+                <option value="">Choose a player…</option>
+                {publicView.players.filter((player) => player.id !== privateView.playerId && player.connected).map((player) => <option key={player.id} value={player.id}>{player.displayName}</option>)}
+              </select>
+              <button className="button button-secondary" disabled={submitting || !selectedPassTarget} onClick={() => void send({ type: "player.pass", data: { questionId: question.content.questionId, targetPlayerId: selectedPassTarget } })}>Pass to player</button>
+            </>}
+            {question.turn.allowCancel && privateView.canCancelQuestion && <button className="text-button danger" disabled={submitting} onClick={() => void send({ type: "player.cancelTurn", data: { questionId: question.content.questionId } })}>Cancel question</button>}
+          </div>}
+          {question.hintProgress.total > 0 && <section className="hint-area">
+            <h2>Hints <span>{question.hintProgress.votes}/{question.hintProgress.needed} votes for next hint</span></h2>
+            <ol>{question.content.hints.map((hint) => <li key={hint.index}>{hint.text}</li>)}</ol>
+            {privateView?.canVoteHint && question.content.hints.length < question.hintProgress.total && <button className="button button-secondary" disabled={submitting} onClick={() => void send({ type: "player.hintVote", data: { questionId: question.content.questionId, hintIndex: question.content.hints.length } })}>Vote to reveal hint</button>}
+          </section>}
           {privateView?.submitted && <div className="answer-waiting"><span className="live-dot" /> Answer locked in. You’re on the leaderboard.</div>}
           {answerError && <p className="validation-error" role="alert">{answerError}</p>}
           {revealView && revealView.questionId === question.content.questionId && <div className="answer-reveal player-reveal"><p>The answer is <strong>{Array.isArray(revealView.answer) ? revealView.answer.join(", ") : String(revealView.answer)}</strong></p>{privateView?.points !== null && privateView?.points !== undefined && <p>You scored <strong>{privateView.points} points</strong>.</p>}</div>}
         </div>}
-        {publicView.phase === "running" && !question && <div className="player-wait panel"><h1>Get ready</h1><p>Your next question is coming up.</p></div>}
+        {publicView.phase === "running" && !question && <div className="player-wait panel"><h1>Tie-break decision</h1><p>The host is deciding how to resolve the tied score.</p></div>}
         {publicView.phase === "ended" && <div className="player-wait panel"><p className="eyebrow">FINAL LEADERBOARD</p><h1>Game over</h1><Leaderboard rows={publicView.leaderboard} /></div>}
         {publicView.phase === "paused" && <div className="player-wait panel"><h1>Quick pause</h1><p>The host will resume the game shortly.</p></div>}
+        {publicView.phase === "running" && <AnsweredIndicator players={publicView.players} answeredIds={publicView.answeredPlayerIds} />}
         <Leaderboard rows={publicView.leaderboard} compact />
       </>}
     </section>
@@ -127,14 +151,30 @@ function AnswerInput({ question, value, onChange, disabled }: {
   if (content.type === "mcq") {
     const order = useRoomStore.getState().privateView?.optionOrder ?? content.options?.map((option) => option.id) ?? [];
     const options = new Map((content.options ?? []).map((option) => [option.id, option]));
-    return <div className="answer-options">{order.map((id) => {
+    const selected = Array.isArray(value) ? value : typeof value === "string" && value ? [value] : [];
+    return <div className={`answer-options ${content.multiple ? "multiple-options" : ""}`}>{order.map((id) => {
       const option = options.get(id);
       if (!option) return null;
-      return <button key={id} type="button" className={`answer-choice ${value === id ? "chosen" : ""}`} disabled={disabled} onClick={() => onChange(id)}>{option.text}</button>;
+      const chosen = selected.includes(id);
+      return <button key={id} type="button" aria-pressed={chosen} className={`answer-choice ${chosen ? "chosen" : ""}`} disabled={disabled} onClick={() => onChange(content.multiple ? chosen ? selected.filter((item) => item !== id) : [...selected, id] : id)}>{content.multiple && <span className="selection-mark">{chosen ? "✓" : "□"}</span>}{option.text}</button>;
     })}</div>;
   }
   if (content.type === "numeric") return <label className="answer-entry">Your answer<input type="number" step="any" value={typeof value === "number" ? value : ""} onChange={(event) => onChange(event.currentTarget.value === "" ? "" : Number(event.currentTarget.value))} disabled={disabled} /></label>;
   return <label className="answer-entry">Your answer<input type="text" value={typeof value === "string" ? value : ""} onChange={(event) => onChange(event.currentTarget.value)} disabled={disabled} autoComplete="off" /></label>;
+}
+
+function QuestionImage({ image }: { image: { url: string; description: string } }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <p className="image-description-fallback"><span>Image description</span>{image.description}</p>;
+  return <img className="question-image" src={image.url} alt={image.description} onError={() => setFailed(true)} />;
+}
+
+function AnsweredIndicator({ players, answeredIds }: { players: { id: string; displayName: string; connected: boolean }[]; answeredIds: string[] }) {
+  if (!players.length) return null;
+  return <section className="answered-indicators" aria-label="Answer submission status">
+    <p>Answers in: {answeredIds.length} / {players.length}</p>
+    <div>{players.map((player) => <span key={player.id} className={answeredIds.includes(player.id) ? "answered" : "not-answered"} title={`${player.displayName}${player.connected ? "" : " (disconnected)"}`} aria-label={`${player.displayName}: ${answeredIds.includes(player.id) ? "answered" : "not answered"}`}>{player.displayName.slice(0, 1).toUpperCase()}</span>)}</div>
+  </section>;
 }
 
 function Leaderboard({ rows, compact = false }: { rows: { playerId: string; displayName: string; points: number; rank: number }[]; compact?: boolean }) {

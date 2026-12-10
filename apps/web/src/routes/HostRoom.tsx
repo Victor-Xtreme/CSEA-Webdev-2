@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { loadHostToken } from "../net/reconnect.js";
-import { createRoomConnection, type RoomConnection } from "../net/socket.js";
+import { createRoomConnection, type MessageAck, type RoomConnection } from "../net/socket.js";
+import type { ClientMessage } from "@quizroom/schema";
 import { useRoomStore } from "../net/store.js";
 
 export function HostRoom() {
@@ -36,6 +37,17 @@ export function HostRoom() {
     }
   }
 
+  async function send(message: ClientMessage) {
+    if (!connection) return;
+    setActionError("");
+    try {
+      const ack: MessageAck = await connection.send(message);
+      if (!ack.ok) setActionError(ack.message ?? "Host action was rejected");
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : "Could not send host action");
+    }
+  }
+
   if (!hostToken) return <section className="page-shell panel empty-state"><h1>Host key not found</h1><p>Return to host studio and open a room from your quiz library.</p><Link className="button button-primary" to="/host">Open host studio</Link></section>;
 
   const view = hostView?.public;
@@ -62,12 +74,33 @@ export function HostRoom() {
               <p className="eyebrow">QUESTION {view.question.index} OF {view.question.total} · {view.question.segment}</p>
               <h2>{view.question.content.prompt.text}</h2>
               {view.question.phase === "revealed" && view.revealedAnswer !== undefined && <p className="answer-reveal">Answer: {Array.isArray(view.revealedAnswer) ? view.revealedAnswer.join(", ") : String(view.revealedAnswer)}</p>}
-            </div> : view.phase === "lobby" ? <div className="host-question-card"><h2>Waiting for players</h2><p className="muted">The game begins when you start the first question.</p></div> : <div className="host-question-card"><h2>Game complete</h2></div>}
+              {view.question.turn && <p className="round-caption">Turn: {view.players.find((player) => player.id === view.question?.turn?.playerId)?.displayName ?? "Player"} · {view.question.turn.passCount} passes</p>}
+              {view.question.buzz && <p className="round-caption">{view.question.buzz.claimedBy ? `Answering: ${view.players.find((player) => player.id === view.question?.buzz?.claimedBy)?.displayName ?? "Player"}` : `Buzz queue: ${hostView?.questionRun?.buzzQueue.map((id) => view.players.find((player) => player.id === id)?.displayName ?? "Player").join(", ") || "open"}`}</p>}
+              {view.question.hintProgress.total > view.question.content.hints.length && <button className="button button-secondary" onClick={() => void send({ type: "host.revealHint", data: { questionId: view.question!.content.questionId, hintIndex: view.question!.content.hints.length, expectedRevision: hostView?.session.revision } })}>Reveal next hint</button>}
+            </div> : hostView?.session.tieBreakStalemate
+              ? <div className="host-question-card"><h2>Tie-break needs a decision</h2><p className="muted">Choose a winner below or end the game without one.</p></div>
+              : view.phase === "lobby"
+                ? <div className="host-question-card"><h2>Waiting for players</h2><p className="muted">The game begins when you start the first question.</p></div>
+                : <div className="host-question-card"><h2>Game complete</h2></div>}
             <div className="host-actions">
               {controls?.canStart && <button className="button button-primary" disabled={view.players.length === 0} onClick={() => void command("start")}>Start game</button>}
               {controls?.canAdvance && <button className="button button-primary" onClick={() => void command("advance")}>Next question</button>}
               {view.phase === "running" && <button className="button button-secondary" onClick={() => void command("end")}>End game</button>}
             </div>
+            {hostView?.session.tieBreakStalemate && <section className="tie-resolution"><h2>Tie-break decision</h2><p className="muted">No eligible player won the tie-break. Select a winner or end the game without one.</p>
+              {hostView.session.tieBreakEligiblePlayerIds.map((id) => <button className="button button-secondary" key={id} onClick={() => void send({ type: "host.resolveTiebreak", data: { winnerPlayerId: id, expectedRevision: hostView.session.revision } })}>{view.players.find((player) => player.id === id)?.displayName ?? "Player"}</button>)}
+              <button className="text-button danger" onClick={() => void send({ type: "host.resolveTiebreak", data: { expectedRevision: hostView.session.revision } })}>End without a winner</button>
+            </section>}
+            {hostView?.questionRun && Object.keys(hostView.questionRun.attempts).length > 0 && <section className="judging-queue">
+              <h2>Answers <span>{Object.keys(hostView.questionRun.attempts).length}</span></h2>
+              {Object.values(hostView.questionRun.attempts).map((attempt) => <article key={attempt.playerId} className="judge-card">
+                <div><strong>{view.players.find((player) => player.id === attempt.playerId)?.displayName ?? "Player"}</strong><p>{formatAnswer(attempt.answer)}</p><small>{attempt.result} · {Math.round(attempt.elapsedMs)} ms</small></div>
+                <div className="judge-actions">
+                  <button className="text-button" onClick={() => void send({ type: "host.judgeAnswer", data: { playerId: attempt.playerId, questionId: hostView.questionRun!.questionId, correct: true, expectedRevision: hostView.session.revision } })}>Mark correct</button>
+                  <button className="text-button danger" onClick={() => void send({ type: "host.judgeAnswer", data: { playerId: attempt.playerId, questionId: hostView.questionRun!.questionId, correct: false, expectedRevision: hostView.session.revision } })}>Mark incorrect</button>
+                </div>
+              </article>)}
+            </section>}
           </>}
         </section>
         <aside className="panel room-roster">
@@ -86,4 +119,8 @@ export function HostRoom() {
       <p className="back-link"><button className="text-button" onClick={() => navigate("/host")}>← Back to quiz library</button></p>
     </section>
   );
+}
+
+function formatAnswer(answer: string | string[] | boolean | number) {
+  return Array.isArray(answer) ? answer.join(", ") : String(answer);
 }
