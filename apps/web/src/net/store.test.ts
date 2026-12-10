@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ServerMessageSchema } from "@quizroom/schema";
-import { resetRoomStore, useRoomStore } from "./store.js";
+import { createRoomStore, resetRoomStore, useRoomStore } from "./store.js";
 
 afterEach(resetRoomStore);
 
@@ -36,5 +36,14 @@ describe("room store", () => {
       type: "protocol.error", data: { code: "ROOM_FULL", message: "Room is full" },
     }));
     expect(useRoomStore.getState().error).toBe("Room is full");
+  });
+
+  it("supports independent room state for simultaneous client roles", () => {
+    const player = createRoomStore();
+    const display = createRoomStore();
+    player.getState().setRoom("ABC234", "player");
+    display.getState().setRoom("ABC234", "display");
+    expect(player.getState().role).toBe("player");
+    expect(display.getState().role).toBe("display");
   });
 });
