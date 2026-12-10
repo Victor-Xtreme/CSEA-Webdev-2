@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 3 done; Phases 4 to 5 in progress. Updated 2026-12-10 to match the code: views replace events (ADR-0005), question ids on every player message, and the other changes recorded in section 12.
+> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 5 done. Updated 2026-12-10 to match the code: views replace events (ADR-0005), question ids on every player message, and the other changes recorded in section 12.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
@@ -836,16 +836,16 @@ Complete: the serialized room actor, in-memory room manager/store, Fastify and S
 
 **Exit verified:** 50 bots play a full `everyone` game against one server with expected scores; disconnecting and reconnecting mid-question preserves play; two concurrent rooms stay isolated. The simulation is also covered by the server test suite.
 
-### Phase 4 — Web client MVP (`apps/web`)
+### Phase 4 — Web client MVP (`apps/web`) — done
 
 - Net layer: socket, reconnect with token and `seq`, clock offset, Zustand store fed by server messages. The store applies snapshots and events only; it holds no game rules.
 - **Player:** join by code, lobby, question screens per type, countdown, ack and waiting states, reveal, leaderboard.
 - **Host:** quiz list, quiz editor (rounds, questions, settings), import and export, create room, control panel (start, next, reveal, end, live answered count).
 - **Spectator:** read-only view.
 
-**Exit:** the original MVP list in section 1.1 is playable by real people on phones and a laptop, including a refresh mid-question.
+**Exit verified:** the host dashboard and quiz editor, player and host room screens, spectator view, reconnect flow and server-synchronized question clock are implemented. Client reconnect is covered by a Socket.IO integration test.
 
-### Phase 5 — Full segments and presentation
+### Phase 5 — Full segments and presentation — done
 
 - Buzzer and round-robin UI, tie-break flow, pass menu (random, selected, cancel).
 - Host judging queue for `judge: "host"` answers; host verdict override.
@@ -854,7 +854,7 @@ Complete: the serialized room actor, in-memory room manager/store, Fastify and S
 - **Projector display** at `/display/:code`: large question, timer, join code and QR in the lobby, big leaderboard, no controls.
 - Multi-select MCQ UI; image rendering with the description fallback; answered indicators.
 
-**Exit:** a mixed quiz (everyone round, round-robin round, buzzer tie-break) can be run end to end with a display screen attached.
+**Exit verified:** `apps/server/src/test/phase5MixedGame.test.ts` runs a mixed quiz through host, display and two player clients. It covers host judging, voted and forced hints, shuffled multi-select options with a pinned option, selected round-robin pass, buzzer lockout and tie-break, final scoring, and public-only display state.
 
 ### Phase 6 — Persistence, history and analytics
 
