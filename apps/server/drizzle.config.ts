@@ -4,5 +4,5 @@ export default defineConfig({
   schema: "./src/db/schema.ts",
   out: "./drizzle",
   dialect: "postgresql",
-  dbCredentials: { url: process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/quizroom" },
+  dbCredentials: { url: process.env.DATABASE_URL ?? "postgres://quizroom:quizroom@localhost:5432/quizroom" },
 });
