@@ -1,5 +1,6 @@
 import type { PlayerId, QuestionId, RoundId, SessionId } from "../ids.js";
 import type { ResolvedQuiz } from "../quiz/resolve.js";
+import type { RevealView } from "../views/reveal.js";
 
 export type SessionPhase = "lobby" | "running" | "paused" | "ended";
 export type QuestionPhase =
@@ -28,6 +29,18 @@ export interface Attempt {
   result: AttemptResult;
   elapsedMs: number;
   points?: number;
+}
+
+export interface AnswerHistoryEntry extends Attempt {
+  roundId: RoundId;
+  questionId: QuestionId;
+}
+
+export interface SessionReveal {
+  roundId: RoundId;
+  policy: "immediate" | "endOfRound" | "endOfQuiz" | "never";
+  released: boolean;
+  view: RevealView;
 }
 
 export interface QuestionRun {
@@ -84,6 +97,10 @@ export interface Session {
   currentQuestionIndex: number;
   questionRun: QuestionRun | null;
   ledger: LedgerEntry[];
+  /** Submitted answers retained after their question run advances. Host-only projection. */
+  answerHistory?: AnswerHistoryEntry[];
+  /** Publicly releasable answer keys, retained so reconnecting clients receive past reveals. */
+  revealHistory?: SessionReveal[];
   createdAt: number;
   startedAt: number | null;
   finishedAt: number | null;

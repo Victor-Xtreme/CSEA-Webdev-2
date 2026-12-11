@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { secondsRemaining } from "../net/clock.js";
 import { createRoomConnection } from "../net/socket.js";
 import { useRoomStore } from "../net/store.js";
+import { AnswerRevealHistory } from "./AnswerRevealHistory.js";
 
 export function roomJoinUrl(origin: string, roomCode: string) {
   return `${origin.replace(/\/$/, "")}/play/${roomCode.toUpperCase()}`;
@@ -18,6 +19,7 @@ export function DisplayRoom() {
   const [now, setNow] = useState(Date.now());
   const joinUrl = roomJoinUrl(window.location.origin, roomCode);
   const question = publicView?.question;
+  const currentReveal = question && publicView?.revealedAnswers.find((reveal) => reveal.questionId === question.content.questionId);
 
   useEffect(() => {
     const connection = createRoomConnection({ roomCode, role: "display", displayName: "Projector" });
@@ -58,6 +60,7 @@ export function DisplayRoom() {
           {question.content.prompt.image && <ProjectorImage key={question.content.questionId} image={question.content.prompt.image} />}
           {question.content.options && <div className="projector-options">{question.content.options.map((option) => <div key={option.id}>{option.text}</div>)}</div>}
           {question.content.hints.length > 0 && <div className="projector-hints"><strong>HINTS</strong>{question.content.hints.map((hint) => <p key={hint.index}>{hint.text}</p>)}</div>}
+          {currentReveal && <p className="projector-answer-reveal">Answer: <strong>{Array.isArray(currentReveal.answer) ? currentReveal.answer.join(", ") : String(currentReveal.answer)}</strong></p>}
           <div className="projector-progress"><span>{publicView.answeredCount} of {publicView.eligibleCount} answered</span><div>{publicView.players.map((player) => <span key={player.id} className={publicView.answeredPlayerIds.includes(player.id) ? "answered" : "not-answered"} title={player.displayName}>{player.displayName.slice(0, 1).toUpperCase()}</span>)}</div></div>
           {question.turn && <p className="projector-turn">{publicView.players.find((player) => player.id === question.turn?.playerId)?.displayName ?? "Player"} has the turn</p>}
           {question.buzz?.claimedBy && <p className="projector-turn">{publicView.players.find((player) => player.id === question.buzz?.claimedBy)?.displayName ?? "Player"} has the floor</p>}
@@ -66,6 +69,7 @@ export function DisplayRoom() {
         {publicView.phase === "running" && !question && <section className="projector-center"><p className="projector-kicker">TIE-BREAK</p><h1>Waiting for the host’s decision</h1></section>}
         {publicView.phase === "ended" && <section className="projector-finale"><p className="projector-kicker">FINAL LEADERBOARD</p><h1>{publicView.winnerPlayerId ? `${publicView.players.find((player) => player.id === publicView.winnerPlayerId)?.displayName ?? "A player"} wins!` : "That’s a wrap."}</h1><ProjectorLeaderboard rows={publicView.leaderboard} final /></section>}
         {publicView.phase === "paused" && <section className="projector-center"><h1>We’ll be right back</h1><p>The host has paused the game.</p></section>}
+        <AnswerRevealHistory reveals={publicView.revealedAnswers} />
       </>}
       <footer className="projector-footer"><span>{publicView?.players.length ?? 0} PLAYERS</span><span>QUIZROOM LIVE</span></footer>
     </div>

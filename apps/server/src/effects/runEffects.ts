@@ -71,7 +71,7 @@ export function createEffectRunner(options: EffectRunnerOptions) {
                   }),
                 );
           } else {
-            const view = projectReveal(session, now());
+            const view = projectReveal(session, now(), effect.questionId);
             if (view)
               options.hub.publishRoom(
                 session.roomCode,

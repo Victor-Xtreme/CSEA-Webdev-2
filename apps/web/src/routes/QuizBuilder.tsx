@@ -33,6 +33,7 @@ export function newEveryoneRound(index = 1): QuizRound {
     id: `round-${crypto.randomUUID()}`,
     title: `Round ${index}`,
     segment: "everyone",
+    revealAnswers: "immediate",
     closeWhenAllAnswered: true,
     questions: [newQuestion("trueFalse", 1)],
   };
@@ -43,6 +44,7 @@ export function changeRoundSegment(round: QuizRound, segment: EditorSegment): Qu
     id: round.id,
     title: round.title,
     questions: round.questions,
+    ...(round.revealAnswers ? { revealAnswers: round.revealAnswers } : {}),
     ...(round.defaults ? { defaults: round.defaults } : {}),
     ...(segment === "buzzer" && round.tiebreak ? { tiebreak: round.tiebreak } : {}),
   };
@@ -89,6 +91,9 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
             <label>Round {roundIndex + 1}<input value={round.title} maxLength={300} onChange={(event) => changeRound(roundIndex, (current) => ({ ...current, title: event.currentTarget.value }))} /></label>
             <label>Segment<select value={round.segment} onChange={(event) => changeRound(roundIndex, (current) => changeRoundSegment(current, event.currentTarget.value as EditorSegment))}>
               <option value="everyone">Everyone answers</option><option value="roundRobin">Round robin</option><option value="buzzer">Buzzer</option>
+            </select></label>
+            <label>Reveal answers<select value={round.revealAnswers ?? "immediate"} onChange={(event) => changeRound(roundIndex, (current) => ({ ...current, revealAnswers: event.currentTarget.value as NonNullable<QuizRound["revealAnswers"]> }))}>
+              <option value="immediate">After each question</option><option value="endOfRound">At end of round</option><option value="endOfQuiz">At end of quiz</option><option value="never">Never</option>
             </select></label>
             <button className="text-button danger" disabled={quiz.rounds.length <= 1} onClick={() => onChange({ ...quiz, rounds: quiz.rounds.filter((_, index) => index !== roundIndex) })}>Remove round</button>
           </div>

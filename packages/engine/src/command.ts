@@ -62,7 +62,7 @@ export type Effect =
   | { type: "broadcast"; channel: "public"; event: "view.public" }
   | { type: "broadcast"; channel: "host"; event: "view.host" }
   | { type: "broadcast"; channel: "players"; event: "view.private" }
-  | { type: "broadcast"; channel: "all"; event: "view.reveal" }
+  | { type: "broadcast"; channel: "all"; event: "view.reveal"; questionId?: QuestionId }
   | {
       type: "scheduleTimer";
       id: string;

@@ -29,6 +29,7 @@ import { tiedLeaders } from "./tiebreak.js";
 import { everyoneFinished } from "./segments/everyone.js";
 import { canBuzz, buzzDeadline } from "./segments/buzzer.js";
 import { remainingTurnPlayers, mayPass } from "./segments/roundRobin.js";
+import { projectReveal } from "./project.js";
 
 export interface ReduceResult {
   session: Session;
@@ -312,13 +313,39 @@ function revealQuestion(session: Session, effects: Effect[], now: number) {
   run.phase = "revealed";
   run.segmentPhase = null;
   run.deadlineAt = null;
-  effects.push({ type: "broadcast", channel: "all", event: "view.reveal" });
+  const round = currentRound(session);
+  const reveal = projectReveal(session, now);
+  if (round && reveal) {
+    session.revealHistory ??= [];
+    const policy = round.revealAnswers ?? "immediate";
+    session.revealHistory.push({ roundId: round.id, policy, released: false, view: reveal });
+    if (policy === "immediate") releaseAnswers(session, effects, (entry) => entry.view.questionId === run.questionId);
+    else if (policy === "endOfRound" && session.currentQuestionIndex === round.questions.length - 1)
+      releaseAnswers(session, effects, (entry) => entry.roundId === round.id);
+  }
+  if (session.phase === "ended") releaseQuizEndAnswers(session, effects);
   effects.push({
     type: "log",
     level: "info",
     message: "question.revealed",
     context: { questionId: run.questionId, at: now },
   });
+}
+
+function releaseAnswers(
+  session: Session,
+  effects: Effect[],
+  include: (entry: NonNullable<Session["revealHistory"]>[number]) => boolean,
+) {
+  for (const entry of session.revealHistory ?? []) {
+    if (entry.released || entry.policy === "never" || !include(entry)) continue;
+    entry.released = true;
+    effects.push({ type: "broadcast", channel: "all", event: "view.reveal", questionId: entry.view.questionId });
+  }
+}
+
+function releaseQuizEndAnswers(session: Session, effects: Effect[]) {
+  releaseAnswers(session, effects, (entry) => entry.policy === "endOfQuiz");
 }
 
 function closeEveryone(
@@ -425,7 +452,19 @@ function addAttempt(
     ...(points !== undefined ? { points } : {}),
   };
   run.attempts[playerId] = attempt;
+  session.answerHistory ??= [];
+  session.answerHistory.push({ ...attempt, roundId: run.roundId, questionId: run.questionId });
   return attempt;
+}
+
+function updateAnswerHistory(session: Session, attempt: Attempt, questionId: string) {
+  const entry = [...(session.answerHistory ?? [])].reverse().find((item) =>
+    item.questionId === questionId && item.playerId === attempt.playerId && item.submittedAt === attempt.submittedAt,
+  );
+  if (!entry) return;
+  entry.result = attempt.result;
+  if (attempt.points === undefined) delete entry.points;
+  else entry.points = attempt.points;
 }
 
 function scoreGradedAttempt(
@@ -448,6 +487,7 @@ function scoreGradedAttempt(
     rank: run.correctRank ?? 1,
   });
   attempt.points = points;
+  updateAnswerHistory(session, attempt, question.id);
   award(
     session,
     playerId,
@@ -566,6 +606,9 @@ function nextQuestion(
   if (session.tieBreakStalemate) return false;
   const run = session.questionRun;
   if (run && !["revealed", "cancelled"].includes(run.phase)) return false;
+  const finishedRound = run && currentRound(session);
+  if (finishedRound && session.currentQuestionIndex === finishedRound.questions.length - 1)
+    releaseAnswers(session, effects, (entry) => entry.roundId === finishedRound.id && entry.policy === "endOfRound");
   const startRound = run ? session.currentRoundIndex : 0;
   const startQuestion = run ? session.currentQuestionIndex + 1 : 0;
   let next = session.tieBreakEligiblePlayerIds
@@ -588,6 +631,7 @@ function nextQuestion(
     session.phase = "ended";
     session.finishedAt = now;
     session.questionRun = null;
+    releaseQuizEndAnswers(session, effects);
     return true;
   }
   openPosition(session, effects, now, next[0], next[1], random);
@@ -756,8 +800,16 @@ export function reduce(
       stopTimer(effects, timeId(session, "turn"));
       stopTimer(effects, timeId(session, "buzzClaim"));
       stopTimer(effects, timeId(session, "buzzAnswer"));
+      if (run() && !["revealed", "cancelled"].includes(run()!.phase)) {
+        const hasPendingJudgement = Object.values(run()!.attempts).some((attempt) => attempt.result === "pending");
+        if (hasPendingJudgement) {
+          run()!.phase = "closed";
+          run()!.segmentPhase = "judging";
+        } else revealQuestion(session, effects, now);
+      }
       session.phase = "ended";
       session.finishedAt = now;
+      releaseQuizEndAnswers(session, effects);
       changed = true;
       break;
     case "question.next":
@@ -1095,7 +1147,9 @@ export function reduce(
         )
       ) {
         const current = round();
-        if (current?.segment === "everyone")
+        if (session.phase === "ended")
+          revealQuestion(session, effects, now);
+        else if (current?.segment === "everyone")
           revealQuestion(session, effects, now);
         else if (
           current?.segment === "roundRobin" &&
@@ -1136,6 +1190,7 @@ export function reduce(
       session.tieBreakStalemate = false;
       session.phase = "ended";
       session.finishedAt = now;
+      releaseQuizEndAnswers(session, effects);
       changed = true;
       break;
     case "timer.fired": {

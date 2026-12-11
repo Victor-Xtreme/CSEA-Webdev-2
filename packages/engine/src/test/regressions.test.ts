@@ -224,6 +224,15 @@ describe("kicked players", () => {
 });
 
 describe("what the public view now says", () => {
+  it("projects MCQ option text instead of internal option ids in answer reveals and host history", () => {
+    let state = run(withPlayers(session()), { type: "game.start" }, 10);
+    state = run(state, answer("p1", "a"), 1000);
+    state = run(state, answer("p2", ["b"]), 2000);
+
+    expect(projectReveal(state, 2000)?.answer).toEqual(["Jupiter"]);
+    expect(projectHost(state).answerHistory.map((entry) => entry.answer)).toEqual(["Mars", ["Jupiter"]]);
+  });
+
   it("marks multi-select questions without exposing their answer key", () => {
     const quiz = exampleQuiz();
     const question = quiz.rounds[0]!.questions[0]!;

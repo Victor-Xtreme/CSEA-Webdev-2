@@ -132,8 +132,10 @@ export function projectPublic(session: Session): PublicView {
       points: row.total,
       rank: row.rank,
     })),
+    revealedAnswers: (session.revealHistory ?? []).filter((item) => item.released).map((item) => item.view),
   };
-  if (run?.phase === "revealed" && question)
+  const currentAnswerReleased = run && (session.revealHistory ?? []).some((item) => item.view.questionId === run.questionId && item.released);
+  if (run?.phase === "revealed" && question && currentAnswerReleased)
     view.revealedAnswer = displayAnswer(question);
   if (session.winnerPlayerId !== undefined)
     view.winnerPlayerId = session.winnerPlayerId;
@@ -144,9 +146,19 @@ export function projectPublic(session: Session): PublicView {
 function displayAnswer(
   question: NonNullable<ReturnType<typeof current>["question"]>,
 ): string | string[] | boolean | number {
-  if (question.type === "mcq") return question.correct;
+  if (question.type === "mcq")
+    return question.correct.map((optionId) => question.options.find((option) => option.id === optionId)?.text ?? optionId);
   if (question.type === "text") return question.accepted[0]!;
   return question.correct;
+}
+
+function displaySubmittedAnswer(
+  question: NonNullable<ReturnType<typeof current>["question"]> | undefined,
+  answer: string | string[] | boolean | number,
+): string | string[] | boolean | number {
+  if (question?.type !== "mcq") return answer;
+  const optionText = (id: string) => question.options.find((option) => option.id === id)?.text ?? id;
+  return Array.isArray(answer) ? answer.map(optionText) : typeof answer === "string" ? optionText(answer) : answer;
 }
 
 export function projectPrivate(
@@ -165,7 +177,9 @@ export function projectPrivate(
   const result: PrivatePlayerView = {
     playerId,
     submitted: Boolean(attempt),
-    result: attempt?.result ?? null,
+    result: attempt?.result === "pending" || (attempt && (session.revealHistory ?? []).some((item) => item.view.questionId === run?.questionId && item.released))
+      ? attempt.result
+      : null,
     points: attempt?.points ?? null,
     canAnswer: Boolean(
       run &&
@@ -253,6 +267,16 @@ export function projectHost(session: Session): HostView {
       winnerPlayerId: session.winnerPlayerId ?? null,
     },
     players: Object.values(session.players),
+    answerHistory: (session.answerHistory ?? []).map((entry) => {
+      const round = session.quiz.rounds.find((item) => item.id === entry.roundId);
+      const question = round?.questions.find((item) => item.id === entry.questionId);
+      return {
+        ...entry,
+        answer: displaySubmittedAnswer(question, entry.answer),
+        roundTitle: round?.title ?? entry.roundId,
+        questionPrompt: question?.prompt.text ?? entry.questionId,
+      };
+    }),
     questionRun: run,
     ledger: session.ledger,
     controls: {
@@ -269,12 +293,13 @@ export function projectHost(session: Session): HostView {
   };
 }
 
-export function projectReveal(
-  session: Session,
-  now: number,
-): RevealView | null {
+export function projectReveal(session: Session, now: number, questionId?: string): RevealView | null {
+  if (questionId) {
+    const stored = (session.revealHistory ?? []).find((entry) => entry.view.questionId === questionId && entry.released);
+    return stored?.view ?? null;
+  }
   const run = session.questionRun;
-  const { question } = current(session);
+  const { question, round } = current(session);
   if (!run || !question || run.phase !== "revealed") return null;
   const results = run.eligiblePlayerIds.map((playerId) => {
     const attempt = run.attempts[playerId];
@@ -296,6 +321,9 @@ export function projectReveal(
   });
   return {
     questionId: question.id,
+    roundId: round?.id,
+    roundTitle: round?.title,
+    questionPrompt: question.prompt.text,
     answer: displayAnswer(question),
     results,
     revealedAt: now,

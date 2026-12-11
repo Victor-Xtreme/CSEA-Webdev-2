@@ -21,6 +21,7 @@ export interface RoomState {
   privateView?: PrivatePlayerView;
   hostView?: HostView;
   revealView?: RevealView;
+  revealViews: RevealView[];
   clockOffsetMs: number;
   error?: string;
   setStatus(status: ConnectionStatus): void;
@@ -36,6 +37,7 @@ const initialState = {
   status: "idle" as const,
   clockOffsetMs: 0,
   privateRevision: -1,
+  revealViews: [] as RevealView[],
 };
 
 export function createRoomStore() {
@@ -44,7 +46,7 @@ export function createRoomStore() {
   setStatus: (status) => set({ status }),
   setRoom: (roomCode, role) => set({
     roomCode, role, error: undefined, playerId: undefined, resumeToken: undefined,
-    publicView: undefined, privateView: undefined, hostView: undefined, revealView: undefined,
+    publicView: undefined, privateView: undefined, hostView: undefined, revealView: undefined, revealViews: [],
     privateRevision: -1,
   }),
   applyServerMessage: (message) => set((state) => {
@@ -71,7 +73,10 @@ export function createRoomStore() {
       case "view.reveal":
         return message.data.revision < (state.publicView?.revision ?? -1)
           ? state
-          : { revealView: message.data.view };
+          : {
+              revealView: message.data.view,
+              revealViews: [...state.revealViews.filter((view) => view.questionId !== message.data.view.questionId), message.data.view],
+            };
       case "protocol.error":
         return { error: message.data.message };
       case "room.closed":
@@ -82,7 +87,7 @@ export function createRoomStore() {
   }),
   setClockOffset: (clockOffsetMs) => set({ clockOffsetMs }),
   setError: (error) => set({ error }),
-  clearViews: () => set({ publicView: undefined, privateView: undefined, hostView: undefined, revealView: undefined, privateRevision: -1 }),
+  clearViews: () => set({ publicView: undefined, privateView: undefined, hostView: undefined, revealView: undefined, revealViews: [], privateRevision: -1 }),
   reset: () => set({ ...initialState }),
   }));
 }

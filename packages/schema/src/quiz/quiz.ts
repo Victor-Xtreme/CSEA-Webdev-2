@@ -50,6 +50,8 @@ const RoundBase = z.object({
   id: z.string().min(1).max(128),
   title: z.string().min(1).max(300),
   tiebreak: z.boolean().optional(),
+  /** When players and spectators may see answer keys and verdicts for this round. */
+  revealAnswers: z.enum(["immediate", "endOfRound", "endOfQuiz", "never"]).optional(),
   defaults: SettingsSchema.optional(),
   questions: z.array(QuestionSchema).min(1).max(500),
 });

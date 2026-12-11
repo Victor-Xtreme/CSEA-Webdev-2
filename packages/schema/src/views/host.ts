@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { PublicViewSchema } from "./public.js";
 
+const AnswerValueSchema = z.union([z.string(), z.array(z.string()), z.boolean(), z.number()]);
+
 export const HostViewSchema = z
   .object({
     public: PublicViewSchema,
@@ -29,6 +31,18 @@ export const HostViewSchema = z
         })
         .strict(),
     ),
+    answerHistory: z.array(z.object({
+      playerId: z.string(),
+      roundId: z.string(),
+      roundTitle: z.string(),
+      questionId: z.string(),
+      questionPrompt: z.string(),
+      answer: AnswerValueSchema,
+      result: z.enum(["correct", "incorrect", "pending"]),
+      elapsedMs: z.number(),
+      submittedAt: z.number(),
+      points: z.number().optional(),
+    }).strict()),
     questionRun: z
       .object({
         roundId: z.string(),

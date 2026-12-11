@@ -12,6 +12,8 @@ export function HostRoom() {
   const hostToken = loadHostToken();
   const [connection, setConnection] = useState<RoomConnection>();
   const [actionError, setActionError] = useState("");
+  const [copyNotice, setCopyNotice] = useState("");
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
   const hostView = useRoomStore((state) => state.hostView);
   const error = useRoomStore((state) => state.error);
   const status = useRoomStore((state) => state.status);
@@ -48,16 +50,50 @@ export function HostRoom() {
     }
   }
 
+  async function copyText(value: string, label: string) {
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+      else throw new Error("Clipboard API unavailable");
+    } catch {
+      try {
+        const field = document.createElement("textarea");
+        field.value = value;
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.append(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        if (!copied) throw new Error("Clipboard fallback failed");
+      } catch {
+        setCopyNotice("Could not copy. Select and copy the room code manually.");
+        return;
+      }
+    }
+    setCopyNotice(`${label} copied`);
+  }
+
   if (!hostToken) return <section className="page-shell panel empty-state"><h1>Host key not found</h1><p>Return to host studio and open a room from your quiz library.</p><Link className="button button-primary" to="/host">Open host studio</Link></section>;
 
   const view = hostView?.public;
   const controls = hostView?.controls;
+  const selectedPlayer = hostView?.players.find((player) => player.id === selectedPlayerId);
+  const selectedAnswers = hostView?.answerHistory.filter((entry) => entry.playerId === selectedPlayerId) ?? [];
+  const selectedLedger = hostView?.ledger.filter((entry) => entry.playerId === selectedPlayerId) ?? [];
   const joinUrl = `${window.location.origin}/play/${roomCode}`;
   return (
     <section className="page-shell room-page">
-      <div className="room-heading">
-        <div><p className="eyebrow">HOST CONTROL ROOM</p><h1>Room <span className="room-code">{roomCode}</span></h1><p className="lede">Share the code or link so players can join.</p></div>
-        <button className="button button-secondary" onClick={() => void navigator.clipboard?.writeText(joinUrl)}>Copy join link</button>
+      <div className="room-heading host-room-heading">
+        <p className="eyebrow">HOST CONTROL ROOM</p>
+        <div className="room-share-group">
+          <h1 className="room-code">{roomCode}</h1>
+          <div className="room-share-actions">
+            <button className="button button-secondary" onClick={() => void copyText(roomCode, "Room code")}>Copy room code</button>
+            <button className="button button-secondary" onClick={() => void copyText(joinUrl, "Quiz link")}>Copy quiz link</button>
+          </div>
+        </div>
+        <p className="lede">Share the code or link so players can join.</p>
+        {copyNotice && <p className="copy-notice" role="status">{copyNotice}</p>}
       </div>
       <p className={`connection-status status-${status}`}><span className="live-dot" />{status === "connected" ? "Connected" : status === "reconnecting" ? "Reconnecting…" : status}</p>
       {(actionError || error) && <p className="validation-error" role="alert">{actionError || error}</p>}
@@ -107,13 +143,27 @@ export function HostRoom() {
           <div className="roster-heading"><h2>Players</h2><span>{view?.players.length ?? 0}</span></div>
           <ol>{view?.players.map((player) => <li key={player.id}>
             <span className={`presence ${player.connected ? "online" : "offline"}`} />
-            <span>{player.displayName}</span>
+            <button className="player-name-link" onClick={() => setSelectedPlayerId(player.id)} aria-label={`View ${player.displayName}'s answers and score ledger`}>{player.displayName}</button>
             <small>{player.connected ? "Here" : "Reconnecting"}</small>
           </li>)}</ol>
           {view && view.leaderboard.length > 0 && <>
             <h2 className="roster-subheading">Leaderboard</h2>
             <ol className="leaderboard-list">{view.leaderboard.map((row) => <li key={row.playerId}><span>{row.rank}. {row.displayName}</span><strong>{row.points}</strong></li>)}</ol>
           </>}
+          {selectedPlayer && <section className="player-detail">
+            <div className="player-detail-heading"><h2>{selectedPlayer.displayName}</h2><button className="text-button" onClick={() => setSelectedPlayerId(undefined)}>Close</button></div>
+            <h3>Answers</h3>
+            {selectedAnswers.length ? <ol className="player-answer-history">{selectedAnswers.map((entry) => <li key={`${entry.roundId}:${entry.questionId}:${entry.submittedAt}`}>
+              <strong>{entry.roundTitle} · {entry.questionPrompt}</strong>
+              <span>Answer: {formatAnswer(entry.answer)}</span>
+              <small className={`answer-status answer-status-${entry.result}`}>{entry.result}{entry.points !== undefined ? ` · ${entry.points} points` : " · awaiting verdict"}</small>
+            </li>)}</ol> : <p className="muted">This player has not submitted an answer yet.</p>}
+            <h3>Score ledger</h3>
+            {selectedLedger.length ? <ol className="player-ledger">{selectedLedger.map((entry) => <li key={entry.id} className={entry.voided ? "ledger-voided" : ""}>
+              <span>{entry.kind}{entry.questionId ? ` · ${selectedAnswers.find((answerEntry) => answerEntry.questionId === entry.questionId)?.questionPrompt ?? entry.questionId}` : ""}{entry.reason ? ` · ${entry.reason}` : ""}{entry.voided ? " · voided" : ""}</span>
+              <strong>{entry.points > 0 ? "+" : ""}{entry.points}</strong>
+            </li>)}</ol> : <p className="muted">No score entries yet.</p>}
+          </section>}
         </aside>
       </div>
       <p className="back-link"><button className="text-button" onClick={() => navigate("/host")}>← Back to quiz library</button></p>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RevealViewSchema } from "./reveal.js";
 
 export const PublicViewSchema = z
   .object({
@@ -132,6 +133,7 @@ export const PublicViewSchema = z
     revealedAnswer: z
       .union([z.string(), z.array(z.string()), z.boolean(), z.number()])
       .optional(),
+    revealedAnswers: z.array(RevealViewSchema),
     winnerPlayerId: z.string().nullable().optional(),
   })
   .strict();

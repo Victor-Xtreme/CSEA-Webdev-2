@@ -331,6 +331,7 @@ type RoundBase = {
   id: string;
   title: string;
   tiebreak?: boolean;                // played only when a tie needs breaking
+  revealAnswers?: "immediate" | "endOfRound" | "endOfQuiz" | "never"; // default immediate
   defaults?: Settings;
   questions: Question[];
 };
@@ -709,7 +710,7 @@ reduce(session: Session, command: Command, now: number, random: () => number): {
 - **Preparing window.** A question with an image opens `IMAGE_PREPARE_MS` (3 seconds) after it is shown, so the image can load before the clock starts. It is expressed as `openedAt` being in the future, not as a separate phase and timer: the content is visible, answers, buzzes and passes are refused until `openedAt`, and every deadline is measured from it. Pausing shifts `openedAt` and the deadlines together.
 - `open`: the segment machine decides who may answer.
 - `closed`: answers are locked; host-judged answers may still be pending.
-- `revealed`: correct answer, deltas and leaderboard are shown.
+- `revealed`: question answers are released according to the round's `revealAnswers` policy; the host retains full answer and score history.
 - `cancelled`: all ledger entries for the question are voided; late attempts are dropped.
 
 ### 7.3 Segment machines

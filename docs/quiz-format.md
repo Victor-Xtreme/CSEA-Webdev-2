@@ -29,7 +29,7 @@ At least one round and one question per round are required. Unknown keys are rej
 
 ## Rounds and questions
 
-Each round has `id`, `title`, `segment`, `questions`, and optional `defaults` and `tiebreak`. `everyone` rounds may set `closeWhenAllAnswered`. `buzzer` rounds require `buzz.answerWindowSec` and `buzz.lockoutAfterWrong`. `roundRobin` rounds require `turn` with order, passing, cancellation and wrong-answer rules. Tie-break rounds must use `buzzer`.
+Each round has `id`, `title`, `segment`, `questions`, and optional `defaults`, `tiebreak`, and `revealAnswers`. `revealAnswers` controls when answer keys and verdicts become visible to players and spectators: `immediate` (the default), `endOfRound`, `endOfQuiz`, or `never`. `everyone` rounds may set `closeWhenAllAnswered`. `buzzer` rounds require `buzz.answerWindowSec` and `buzz.lockoutAfterWrong`. `roundRobin` rounds require `turn` with order, passing, cancellation and wrong-answer rules. Tie-break rounds must use `buzzer`.
 
 Question `type` is one of:
 

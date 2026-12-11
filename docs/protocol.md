@@ -35,7 +35,7 @@ The server derives role and player identity from the authenticated connection or
 | `view.public` | `revision`, `view` | Players, spectators, display |
 | `view.private` | `revision`, `view` | Each connected player receives their own |
 | `view.host` | `revision`, `view` | Host |
-| `view.reveal` | `revision`, `view` | Everyone when a question is revealed |
+| `view.reveal` | `revision`, `view` | Everyone when the round's reveal policy releases answers; may be sent for earlier questions together |
 | `room.closed` | `reason` | Room members |
 | `protocol.error` | `code`, `message`, optional `details` | Requesting connection |
 | `pong` | `serverTime` | Requesting connection |
@@ -47,11 +47,11 @@ The engine returns effects; the server turns them into projections of the update
 | `public` / `view.public` | `projectPublic(session)` to the public channel |
 | `host` / `view.host` | `projectHost(session)` to the host |
 | `players` / `view.private` | `projectPrivate(session, playerId)` to each connected player |
-| `all` / `view.reveal` | `projectReveal(session, now)` to everyone |
+| `all` / `view.reveal` | The released question's reveal projection to everyone |
 
-Public views contain only shared information. Correct answers, unrevealed hints, and per-player answer content never appear in them. A public question also carries its segment and tie-break flag, current scoring stakes, turn or buzzer state, hint progress, and `openedAt`. For image questions, `openedAt` is later than display time by `IMAGE_PREPARE_MS`; clients should wait until then before enabling input. Private `canAnswer`, `canBuzz`, `canPass`, and `canCancelQuestion` flags do not account for this delay, so `openedAt` remains authoritative during image preparation.
+Public views contain only shared information. Correct answers are withheld until each round's `revealAnswers` policy releases them (`immediate`, `endOfRound`, `endOfQuiz`, or `never`); released answers are retained in the public snapshot so reconnecting clients can review them. Unrevealed hints and per-player answer content never appear in public views. A public question also carries its segment and tie-break flag, current scoring stakes, turn or buzzer state, hint progress, and `openedAt`. For image questions, `openedAt` is later than display time by `IMAGE_PREPARE_MS`; clients should wait until then before enabling input. Private `canAnswer`, `canBuzz`, `canPass`, and `canCancelQuestion` flags do not account for this delay, so `openedAt` remains authoritative during image preparation.
 
-Private views carry the recipient's answer state, option ordering, and eligibility. Option order is seeded from the session, question, and player so reconnecting players see the same order. Host views may include all attempts and the ledger. Kicked players are excluded from the public player list and leaderboard; their ledger history remains visible to the host.
+Private views carry the recipient's answer state, option ordering, and eligibility. Correctness is withheld until the round's reveal policy releases it. Option order is seeded from the session, question, and player so reconnecting players see the same order. Host views include player answer history and the score ledger. Kicked players are excluded from the public player list and leaderboard; their ledger history remains visible to the host.
 
 Errors use stable codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ROOM_FULL`, `ROOM_CLOSED`, `ALREADY_SUBMITTED`, `INVALID_ANSWER`, `STALE_QUESTION`, `NOT_ACCEPTING_ANSWERS`, `INVALID_PHASE`, `RATE_LIMITED`, `CONFLICT`, and `INTERNAL`. Human-readable messages may change; clients should branch on `code`.
 

@@ -68,7 +68,7 @@ describe("web Socket.IO client", () => {
       const resumedConnection = createRoomConnection({ roomCode, role: "player", displayName: "Refreshed player", serverUrl: `http://127.0.0.1:${address.port}` });
       try {
         await waitUntil(() => room.session.players[playerId]?.connected === true, "Player did not resume from the saved token");
-        expect(useRoomStore.getState().playerId).toBe(playerId);
+        await waitUntil(() => useRoomStore.getState().playerId === playerId, "Client did not receive the resumed player identity");
         const ack = await resumedConnection.send({ type: "player.answer", data: { questionId, answer: true } });
         expect(ack.ok).toBe(true);
         await waitUntil(() => room.session.questionRun?.phase === "revealed", "Answer did not reveal the question");

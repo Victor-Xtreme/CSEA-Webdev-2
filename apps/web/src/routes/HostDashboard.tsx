@@ -28,6 +28,48 @@ export function starterQuiz(): Quiz {
   };
 }
 
+type QuizDraftResult = { quiz?: Quiz; errors?: string[]; valid: boolean };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function canBuildQuiz(value: unknown): value is Quiz {
+  if (!isRecord(value) || typeof value.title !== "string" || !isRecord(value.defaults) || !isRecord(value.defaults.scoring) || !Array.isArray(value.rounds)) return false;
+  return value.rounds.every((round) => {
+    if (!isRecord(round) || typeof round.id !== "string" || typeof round.title !== "string" || !Array.isArray(round.questions)) return false;
+    if (round.segment === "buzzer" && !isRecord(round.buzz)) return false;
+    if (round.segment === "roundRobin" && !isRecord(round.turn)) return false;
+    if (!["everyone", "buzzer", "roundRobin"].includes(String(round.segment))) return false;
+    return round.questions.every((question) => {
+      if (!isRecord(question) || typeof question.id !== "string" || !isRecord(question.prompt) || typeof question.prompt.text !== "string") return false;
+      switch (question.type) {
+        case "trueFalse": return typeof question.correct === "boolean";
+        case "numeric": return typeof question.correct === "number";
+        case "text": return Array.isArray(question.accepted);
+        case "mcq": return Array.isArray(question.options) && question.options.every((option) => isRecord(option) && typeof option.id === "string" && typeof option.text === "string") && Array.isArray(question.correct);
+        default: return false;
+      }
+    });
+  });
+}
+
+export function parseQuizDraft(draft: string): QuizDraftResult {
+  let candidate: unknown;
+  try {
+    candidate = JSON.parse(draft) as unknown;
+  } catch (error) {
+    return { valid: false, errors: [error instanceof Error ? error.message : "Invalid JSON"] };
+  }
+  const result = validateQuiz(candidate);
+  if (result.success) return { quiz: result.data, valid: true };
+  return {
+    ...(canBuildQuiz(candidate) ? { quiz: candidate } : {}),
+    errors: result.error.issues.map((issue) => `${issue.path.join(".") || "Quiz"}: ${issue.message}`),
+    valid: false,
+  };
+}
+
 function download(name: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
   const anchor = document.createElement("a");
@@ -46,14 +88,7 @@ export function HostDashboard() {
   const [status, setStatus] = useState("Loading your quiz library…");
   const [busy, setBusy] = useState(false);
   const [visualMode, setVisualMode] = useState(true);
-  const parsed = useMemo(() => {
-    try {
-      const result = validateQuiz(JSON.parse(draft) as unknown);
-      return result.success ? { quiz: result.data } : { errors: result.error.issues.map((issue) => `${issue.path.join(".") || "Quiz"}: ${issue.message}`) };
-    } catch (error) {
-      return { errors: [error instanceof Error ? error.message : "Invalid JSON"] };
-    }
-  }, [draft]);
+  const parsed = useMemo(() => parseQuizDraft(draft), [draft]);
 
   async function reload(hostToken: string) {
     setQuizzes(await hostApi.listQuizzes(hostToken));
@@ -115,7 +150,7 @@ export function HostDashboard() {
   }
 
   async function saveQuiz() {
-    if (!token || !parsed.quiz) return;
+    if (!token || !parsed.valid || !parsed.quiz) return;
     setBusy(true);
     try {
       const record = selected
@@ -203,7 +238,7 @@ export function HostDashboard() {
             {selected && <button className="text-button danger" onClick={() => void deleteCurrent()}>Delete</button>}
           </div>
           <div className="editor-mode" role="tablist" aria-label="Quiz editor mode">
-            <button role="tab" aria-selected={visualMode} className={visualMode ? "active" : ""} onClick={() => setVisualMode(true)}>Visual builder</button>
+            <button role="tab" aria-selected={visualMode} className={visualMode ? "active" : ""} disabled={!parsed.quiz} onClick={() => setVisualMode(true)}>Visual builder</button>
             <button role="tab" aria-selected={!visualMode} className={!visualMode ? "active" : ""} onClick={() => setVisualMode(false)}>JSON</button>
           </div>
           {visualMode && parsed.quiz
@@ -219,7 +254,7 @@ export function HostDashboard() {
             {parsed.errors ? parsed.errors.slice(0, 3).join(" · ") : "Quiz structure is valid"}
           </div>}
           <div className="editor-actions">
-            <button className="button button-primary" disabled={busy || !parsed.quiz} onClick={() => void saveQuiz()}>{selected ? "Save changes" : "Save quiz"}</button>
+            <button className="button button-primary" disabled={busy || !parsed.valid || !parsed.quiz} onClick={() => void saveQuiz()}>{selected ? "Save changes" : "Save quiz"}</button>
             {selected && <>
               <button className="button button-secondary" disabled={busy} onClick={() => void exportCurrent()}>Export</button>
               <button className="button button-secondary" disabled={busy} onClick={() => void exportCurrent(true)}>Export flattened</button>

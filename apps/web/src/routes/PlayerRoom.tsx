@@ -4,6 +4,7 @@ import type { ClientMessage } from "@quizroom/schema";
 import { secondsRemaining } from "../net/clock.js";
 import { createRoomConnection, type RoomConnection } from "../net/socket.js";
 import { useRoomStore } from "../net/store.js";
+import { AnswerRevealHistory } from "./AnswerRevealHistory.js";
 
 export function PlayerRoom() {
   const { code = "" } = useParams();
@@ -13,6 +14,7 @@ export function PlayerRoom() {
   const publicView = useRoomStore((state) => state.publicView);
   const privateView = useRoomStore((state) => state.privateView);
   const revealView = useRoomStore((state) => state.revealView);
+  const revealViews = useRoomStore((state) => state.revealViews);
   const status = useRoomStore((state) => state.status);
   const error = useRoomStore((state) => state.error);
   const clockOffsetMs = useRoomStore((state) => state.clockOffsetMs);
@@ -23,6 +25,11 @@ export function PlayerRoom() {
   const [selectedPassTarget, setSelectedPassTarget] = useState("");
   const displayName = searchParams.get("name") ?? "";
   const question = publicView?.question;
+  const currentReveal = question
+    ? (revealView?.questionId === question.content.questionId
+      ? revealView
+      : publicView?.revealedAnswers.find((reveal) => reveal.questionId === question.content.questionId))
+    : undefined;
 
   useEffect(() => {
     if (!displayName || !roomCode) return;
@@ -110,12 +117,18 @@ export function PlayerRoom() {
           </section>}
           {privateView?.submitted && <div className="answer-waiting"><span className="live-dot" /> Answer locked in. You’re on the leaderboard.</div>}
           {answerError && <p className="validation-error" role="alert">{answerError}</p>}
-          {revealView && revealView.questionId === question.content.questionId && <div className="answer-reveal player-reveal"><p>The answer is <strong>{Array.isArray(revealView.answer) ? revealView.answer.join(", ") : String(revealView.answer)}</strong></p>{privateView?.points !== null && privateView?.points !== undefined && <p>You scored <strong>{privateView.points} points</strong>.</p>}</div>}
+          {currentReveal && <div className={`answer-reveal player-reveal ${privateView?.result === "correct" ? "answer-result-correct" : privateView?.result === "incorrect" ? "answer-result-incorrect" : "answer-result-pending"}`}>
+            {privateView?.result === "correct" && <p className="answer-result-label">Correct</p>}
+            {privateView?.result === "incorrect" && <p className="answer-result-label">Not quite</p>}
+            <p>The answer is <strong>{Array.isArray(currentReveal.answer) ? currentReveal.answer.join(", ") : String(currentReveal.answer)}</strong></p>
+            {privateView?.points !== null && privateView?.points !== undefined && <p>You scored <strong>{privateView.points} points</strong>.</p>}
+          </div>}
         </div>}
         {publicView.phase === "running" && !question && <div className="player-wait panel"><h1>Tie-break decision</h1><p>The host is deciding how to resolve the tied score.</p></div>}
         {publicView.phase === "ended" && <div className="player-wait panel"><p className="eyebrow">FINAL LEADERBOARD</p><h1>Game over</h1><Leaderboard rows={publicView.leaderboard} /></div>}
         {publicView.phase === "paused" && <div className="player-wait panel"><h1>Quick pause</h1><p>The host will resume the game shortly.</p></div>}
         {publicView.phase === "running" && <AnsweredIndicator players={publicView.players} answeredIds={publicView.answeredPlayerIds} />}
+        <AnswerRevealHistory reveals={publicView.revealedAnswers.length ? publicView.revealedAnswers : revealViews} />
         <Leaderboard rows={publicView.leaderboard} compact />
       </>}
     </section>
