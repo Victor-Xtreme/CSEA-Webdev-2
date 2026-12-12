@@ -371,8 +371,13 @@ export function createApplication(options: { repository?: ServerRepository } = {
         kickTargetIsInRoom &&
         message.type === "host.kickPlayer" &&
         room.session.kickedPlayerIds?.includes(message.data.playerId)
-      )
+      ) {
+        io.to(playerChannel(message.data.playerId)).emit("server.message", serverMessage({
+          type: "room.closed",
+          data: { reason: "The host removed you from this room." },
+        }));
         io.in(playerChannel(message.data.playerId)).disconnectSockets(true);
+      }
       return result;
     });
   }
