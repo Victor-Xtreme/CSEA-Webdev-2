@@ -1,9 +1,14 @@
+import { useState } from "react";
 import type { Quiz } from "@quizroom/schema";
 
 type QuizRound = Quiz["rounds"][number];
 type QuizQuestion = QuizRound["questions"][number];
 export type EditorQuestionType = QuizQuestion["type"];
 export type EditorSegment = QuizRound["segment"];
+
+function numberDraft(value: string): number {
+  return (value === "" ? "" : Number(value)) as unknown as number;
+}
 
 export function newQuestion(type: EditorQuestionType = "trueFalse", index = 1, existing?: QuizQuestion): QuizQuestion {
   const base = {
@@ -81,9 +86,10 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
       <label className="field-label" htmlFor="quiz-title">Quiz title</label>
       <input id="quiz-title" value={quiz.title} maxLength={300} onChange={(event) => onChange({ ...quiz, title: event.currentTarget.value })} />
       <div className="settings-row">
-        <label>Question timer (seconds)<input type="number" min={1} max={3600} value={quiz.defaults?.timeLimitSec ?? 20} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, timeLimitSec: Number(event.currentTarget.value) } })} /></label>
-        <label>Correct answer points<input type="number" value={quiz.defaults?.scoring?.correct ?? 10} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, correct: Number(event.currentTarget.value) } } })} /></label>
-        <label>Incorrect answer points<input type="number" value={quiz.defaults?.scoring?.incorrect ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, incorrect: Number(event.currentTarget.value) } } })} /></label>
+        <label>Question timer (seconds)<input type="number" min={1} max={3600} value={quiz.defaults?.timeLimitSec ?? 20} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, timeLimitSec: numberDraft(event.currentTarget.value) } })} /></label>
+        <label>Correct answer points<input type="number" value={quiz.defaults?.scoring?.correct ?? 10} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, correct: numberDraft(event.currentTarget.value) } } })} /></label>
+        <label>Incorrect answer points<input type="number" value={quiz.defaults?.scoring?.incorrect ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, incorrect: numberDraft(event.currentTarget.value) } } })} /></label>
+        <label>No answer points<input type="number" value={quiz.defaults?.scoring?.noAnswer ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, noAnswer: numberDraft(event.currentTarget.value) } } })} /></label>
       </div>
       {quiz.rounds.map((round, roundIndex) => (
         <section className="builder-round" key={round.id}>
@@ -98,13 +104,13 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
             <button className="text-button danger" disabled={quiz.rounds.length <= 1} onClick={() => onChange({ ...quiz, rounds: quiz.rounds.filter((_, index) => index !== roundIndex) })}>Remove round</button>
           </div>
           {round.segment === "buzzer" && <div className="segment-settings">
-            <label>Answer window (seconds)<input type="number" min={1} max={3600} value={round.buzz.answerWindowSec} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, buzz: { ...current.buzz, answerWindowSec: Number(event.currentTarget.value) } } : current)} /></label>
+            <label>Answer window (seconds)<input type="number" min={1} max={3600} value={round.buzz.answerWindowSec} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, buzz: { ...current.buzz, answerWindowSec: numberDraft(event.currentTarget.value) } } : current)} /></label>
             <label className="inline-check"><input type="checkbox" checked={round.buzz.lockoutAfterWrong} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, buzz: { ...current.buzz, lockoutAfterWrong: event.currentTarget.checked } } : current)} /> Lock out after a wrong answer</label>
             <label className="inline-check"><input type="checkbox" checked={Boolean(round.tiebreak)} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, ...(event.currentTarget.checked ? { tiebreak: true } : { tiebreak: undefined }) } : current)} /> Use as a tie-break</label>
           </div>}
           {round.segment === "roundRobin" && <div className="segment-settings">
             <label>Turn order<select value={round.turn.order} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, order: event.currentTarget.value as "sequential" | "random" } } : current)}><option value="sequential">In join order</option><option value="random">Random</option></select></label>
-            <label>Maximum passes<input type="number" min={0} max={100} value={round.turn.maxPasses} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, maxPasses: Number(event.currentTarget.value) } } : current)} /></label>
+            <label>Maximum passes<input type="number" min={0} max={100} value={round.turn.maxPasses} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, maxPasses: numberDraft(event.currentTarget.value) } } : current)} /></label>
             <label>When everyone passes<select value={round.turn.onAllPassed} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, onAllPassed: event.currentTarget.value as "reveal" | "cancel" } } : current)}><option value="reveal">Reveal answer</option><option value="cancel">Cancel question</option></select></label>
             <label>When an answer is wrong<select value={round.turn.onWrong} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, onWrong: event.currentTarget.value as "pass" | "close" } } : current)}><option value="close">Close question</option><option value="pass">Pass to next player</option></select></label>
             <label className="inline-check"><input type="checkbox" checked={round.turn.passTo.includes("random")} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, passTo: event.currentTarget.checked ? [...new Set([...current.turn.passTo, "random" as const])] : current.turn.passTo.filter((option) => option !== "random") } } : current)} /> Allow random pass</label>
@@ -115,13 +121,14 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
             <article className="builder-question" key={question.id}>
               <div className="builder-question-heading">
                 <h3>Question {questionIndex + 1}</h3>
-                <label>Type<select value={question.type} onChange={(event) => changeQuestion(roundIndex, questionIndex, () => newQuestion(event.currentTarget.value as EditorQuestionType, questionIndex + 1))}>
+                <label>Type<select value={question.type} onChange={(event) => changeQuestion(roundIndex, questionIndex, (current) => newQuestion(event.currentTarget.value as EditorQuestionType, questionIndex + 1, current))}>
                   <option value="trueFalse">True / false</option><option value="mcq">Multiple choice</option><option value="text">Text</option><option value="numeric">Number</option>
                 </select></label>
                 <button className="text-button danger" disabled={round.questions.length <= 1} onClick={() => changeRound(roundIndex, (current) => ({ ...current, questions: current.questions.filter((_, index) => index !== questionIndex) }))}>Remove</button>
               </div>
               <label className="field-label">Prompt<textarea rows={2} value={question.prompt.text} onChange={(event) => changeQuestion(roundIndex, questionIndex, (current) => ({ ...current, prompt: { ...current.prompt, text: event.currentTarget.value } }))} /></label>
               <AnswerEditor question={question} onChange={(update) => changeQuestion(roundIndex, questionIndex, update)} />
+              <QuestionAdvanced question={question} onChange={(update) => changeQuestion(roundIndex, questionIndex, update)} />
             </article>
           ))}
           <button className="button button-secondary" onClick={() => changeRound(roundIndex, (current) => ({ ...current, questions: [...current.questions, newQuestion("trueFalse", current.questions.length + 1)] }))}>Add question</button>
@@ -132,10 +139,99 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
   );
 }
 
+function QuestionAdvanced({ question, onChange }: { question: QuizQuestion; onChange(update: (question: QuizQuestion) => QuizQuestion): void }) {
+  return (
+    <details className="question-advanced">
+      <summary>Advanced options</summary>
+      <div className="advanced-settings">
+        <label>Image URL (optional; must use https://)
+          <input type="url" value={question.prompt.image?.url ?? ""} placeholder="https://example.com/image.jpg" onChange={(event) => {
+            const value = event.currentTarget.value;
+            onChange((current) => ({
+              ...current,
+              prompt: {
+                ...current.prompt,
+                image: value === "" ? undefined : {
+                  url: value,
+                  description: current.prompt.image?.description ?? "",
+                },
+              },
+            }));
+          }} />
+        </label>
+        {question.prompt.image && <label>Image description for accessibility
+          <input value={question.prompt.image.description} onChange={(event) => {
+            const value = event.currentTarget.value;
+            onChange((current) => current.prompt.image
+              ? { ...current, prompt: { ...current.prompt, image: { ...current.prompt.image, description: value } } }
+              : current);
+          }} />
+        </label>}
+        <label>Question timer (seconds; blank uses the quiz default)
+          <input type="number" min={1} max={3600} value={question.settings?.timeLimitSec ?? ""} onChange={(event) => {
+            const value = event.currentTarget.value;
+            onChange((current) => ({ ...current, settings: { ...current.settings, timeLimitSec: value === "" ? undefined : Number(value) } }));
+          }} />
+        </label>
+        <label>Correct answer points (blank uses the quiz default)
+          <input type="number" value={question.settings?.scoring?.correct ?? ""} onChange={(event) => {
+            const value = event.currentTarget.value;
+            onChange((current) => ({ ...current, settings: { ...current.settings, scoring: { ...current.settings?.scoring, correct: value === "" ? undefined : Number(value) } } }));
+          }} />
+        </label>
+        <label>Incorrect answer points (blank uses the quiz default)
+          <input type="number" value={question.settings?.scoring?.incorrect ?? ""} onChange={(event) => {
+            const value = event.currentTarget.value;
+            onChange((current) => ({ ...current, settings: { ...current.settings, scoring: { ...current.settings?.scoring, incorrect: value === "" ? undefined : Number(value) } } }));
+          }} />
+        </label>
+        <label>No answer points (blank uses the quiz default)
+          <input type="number" value={question.settings?.scoring?.noAnswer ?? ""} onChange={(event) => {
+            const value = event.currentTarget.value;
+            onChange((current) => ({ ...current, settings: { ...current.settings, scoring: { ...current.settings?.scoring, noAnswer: value === "" ? undefined : Number(value) } } }));
+          }} />
+        </label>
+        <label>Votes needed as a share of players (optional)
+          <input type="number" min={0.01} max={1} step={0.01} value={question.settings?.hintVoting?.ratio ?? ""} onChange={(event) => {
+            const value = event.currentTarget.value;
+            onChange((current) => ({ ...current, settings: { ...current.settings, hintVoting: { ...current.settings?.hintVoting, ratio: value === "" ? undefined : Number(value) } } }));
+          }} />
+        </label>
+        <label>Minimum votes (optional)
+          <input type="number" min={1} step={1} value={question.settings?.hintVoting?.minVotes ?? ""} onChange={(event) => {
+            const value = event.currentTarget.value;
+            onChange((current) => ({ ...current, settings: { ...current.settings, hintVoting: { ...current.settings?.hintVoting, minVotes: value === "" ? undefined : Number(value) } } }));
+          }} />
+        </label>
+      </div>
+      <HintsEditor key={question.id} question={question} onChange={onChange} />
+    </details>
+  );
+}
+
+function HintsEditor({ question, onChange }: { question: QuizQuestion; onChange(update: (question: QuizQuestion) => QuizQuestion): void }) {
+  const [hintsText, setHintsText] = useState((question.hints ?? []).join("\n"));
+  return (
+    <label className="field-label">Hints (one per line)
+      <textarea
+        rows={3}
+        value={hintsText}
+        placeholder="Add optional hints players can vote to reveal"
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          setHintsText(value);
+          const hints = value.split("\n").map((hint) => hint.trim()).filter(Boolean);
+          onChange((current) => ({ ...current, hints: hints.length ? hints : undefined }));
+        }}
+      />
+    </label>
+  );
+}
+
 function AnswerEditor({ question, onChange }: { question: QuizQuestion; onChange(update: (question: QuizQuestion) => QuizQuestion): void }) {
   if (question.type === "trueFalse") return <label className="answer-control">Correct answer<select value={String(question.correct)} onChange={(event) => onChange((current) => current.type === "trueFalse" ? { ...current, correct: event.currentTarget.value === "true" } : current)}><option value="true">True</option><option value="false">False</option></select></label>;
   if (question.type === "text") return <label className="answer-control">Accepted answer<input value={question.accepted[0] ?? ""} onChange={(event) => onChange((current) => current.type === "text" ? { ...current, accepted: [event.currentTarget.value] } : current)} /></label>;
-  if (question.type === "numeric") return <label className="answer-control">Correct number<input type="number" value={question.correct} onChange={(event) => onChange((current) => current.type === "numeric" ? { ...current, correct: Number(event.currentTarget.value) } : current)} /></label>;
+  if (question.type === "numeric") return <label className="answer-control">Correct number<input type="number" value={question.correct} onChange={(event) => onChange((current) => current.type === "numeric" ? { ...current, correct: numberDraft(event.currentTarget.value) } : current)} /></label>;
   return <fieldset className="options-editor"><legend>Choices <span className="muted">(check every accepted answer)</span></legend>
     {question.options.map((option, index) => <div className="option-row" key={option.id}>
       <input aria-label={`Choice ${index + 1}`} value={option.text} onChange={(event) => onChange((current) => current.type === "mcq" ? { ...current, options: current.options.map((item) => item.id === option.id ? { ...item, text: event.currentTarget.value } : item) } : current)} />

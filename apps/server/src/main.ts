@@ -16,6 +16,7 @@ import { HostAuth } from "./http/plugins/hostAuth.js";
 import { registerQuizRoutes } from "./http/routes/quizzes.js";
 import { registerRoomRoutes } from "./http/routes/rooms.js";
 import { registerSessionRoutes } from "./http/routes/sessions.js";
+import { registerAdminRoutes } from "./http/routes/admin.js";
 import { healthResponse } from "./http/routes/health.js";
 import { config } from "./config.js";
 import { logger } from "./observability/logger.js";
@@ -110,7 +111,9 @@ export function createApplication(options: { repository?: ServerRepository } = {
     repository,
     log: (level, message, context) => logger[level](message, context),
   });
-  const rooms = new RoomManager(store, runEffects);
+  const rooms = new RoomManager(store, runEffects, Date.now, Math.random, {
+    onRemove: (roomCode) => io.to(publicChannel(roomCode)).to(hostChannel(roomCode)).disconnectSockets(true),
+  });
   const playerSockets = new Map<string, Set<string>>();
 
   app.get("/healthz", async () => healthResponse());
@@ -124,6 +127,7 @@ export function createApplication(options: { repository?: ServerRepository } = {
   registerQuizRoutes(app, repository, hostAuth);
   registerRoomRoutes(app, rooms, repository, hostAuth);
   registerSessionRoutes(app, repository, hostAuth);
+  registerAdminRoutes(app, rooms, repository, io);
 
   const metrics = {
     snapshot: (roomCount: number, socketCount: number) => ({
@@ -428,6 +432,7 @@ export function createApplication(options: { repository?: ServerRepository } = {
     io,
     rooms,
     async close() {
+      rooms.close();
       scheduler.close();
       await io.close();
       await app.close();

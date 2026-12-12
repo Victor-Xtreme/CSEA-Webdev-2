@@ -109,6 +109,7 @@ export function HostRoom() {
               {view.question.phase === "revealed" && view.revealedAnswer !== undefined && <p className="answer-reveal">Answer: {Array.isArray(view.revealedAnswer) ? view.revealedAnswer.join(", ") : String(view.revealedAnswer)}</p>}
               {view.question.turn && <p className="round-caption">Turn: {view.players.find((player) => player.id === view.question?.turn?.playerId)?.displayName ?? "Player"} · {view.question.turn.passCount} passes</p>}
               {view.question.buzz && <p className="round-caption">{view.question.buzz.claimedBy ? `Answering: ${view.players.find((player) => player.id === view.question?.buzz?.claimedBy)?.displayName ?? "Player"}` : `Buzz queue: ${hostView?.questionRun?.buzzQueue.map((id) => view.players.find((player) => player.id === id)?.displayName ?? "Player").join(", ") || "open"}`}</p>}
+              {view.question.hintProgress.total > 0 && <p className="round-caption">Hints: {view.question.content.hints.length} of {view.question.hintProgress.total} revealed · {view.question.hintProgress.votes}/{view.question.hintProgress.needed} votes for the next hint</p>}
               {view.question.hintProgress.total > view.question.content.hints.length && <button className="button button-secondary" onClick={() => void send({ type: "host.revealHint", data: { questionId: view.question!.content.questionId, hintIndex: view.question!.content.hints.length, expectedRevision: hostView?.session.revision } })}>Reveal next hint</button>}
             </div> : hostView?.session.tieBreakStalemate
               ? <div className="host-question-card"><h2>Tie-break needs a decision</h2><p className="muted">Choose a winner below or end the game without one.</p></div>
@@ -141,4 +142,8 @@ export function HostRoom() {
       <p className="back-link"><button className="text-button" onClick={() => navigate("/host")}>← Back to quiz library</button></p>
     </section>
   );
+}
+
+function formatAnswer(answer: string | string[] | boolean | number) {
+  return Array.isArray(answer) ? answer.join(", ") : String(answer);
 }

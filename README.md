@@ -31,6 +31,10 @@ pnpm typecheck && pnpm lint && pnpm test
 
 Run everything from the repository root; use `pnpm --filter @quizroom/<package> <script>` to target one package.
 
+> **Development only:** `/admin` and `/api/admin/overview` are unauthenticated and expose operational details. Remove the admin route, API endpoint, and navigation link before deploying this app publicly.
+
+Ended room processes stay available for five minutes so players can view final results. A background cleanup removes them from memory after that; if more than 100 ended rooms accumulate, it removes the oldest completed rooms first. Persisted session records remain available in recent history.
+
 ## Layout
 
 ```

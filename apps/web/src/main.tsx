@@ -8,6 +8,7 @@ import { JoinRoom } from "./routes/JoinRoom.js";
 import { PlayerRoom } from "./routes/PlayerRoom.js";
 import { DisplayRoom } from "./routes/DisplayRoom.js";
 import { SpectatorRoom } from "./routes/SpectatorRoom.js";
+import { AdminDashboard } from "./routes/AdminDashboard.js";
 import "./styles.css";
 
 function App() {
@@ -20,6 +21,7 @@ function App() {
         <nav aria-label="Main navigation">
           <Link to="/host">Host</Link>
           <Link to="/play">Join a game</Link>
+          <Link to="/admin">Admin</Link>
         </nav>
       </header>}
       <main className={projectorMode ? "app-main app-main-display" : "app-main"}>
@@ -31,6 +33,7 @@ function App() {
           <Route path="/play/:code" element={<PlayerRoom />} />
           <Route path="/display/:code" element={<DisplayRoom />} />
           <Route path="/watch/:code" element={<SpectatorRoom />} />
+          <Route path="/admin" element={<AdminDashboard />} />
           <Route path="*" element={<Landing />} />
         </Routes>
       </main>

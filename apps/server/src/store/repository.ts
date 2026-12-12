@@ -23,6 +23,23 @@ export interface SessionRecord {
   createdAt: Date;
 }
 
+export interface AdminSessionSummary {
+  id: string;
+  roomCode: string;
+  title: string;
+  status: string;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface AdminRepositorySummary {
+  hostCount: number;
+  quizCount: number;
+  sessionCount: number;
+  recentSessions: AdminSessionSummary[];
+}
+
 export interface ServerRepository {
   createHost(id: string, tokenHash: string): Promise<void>;
   findHostByTokenHash(tokenHash: string): Promise<string | undefined>;
@@ -35,6 +52,7 @@ export interface ServerRepository {
   updateSessionMetadata(sessionId: string, metadata: Pick<SessionRecord, "status" | "startedAt" | "endedAt">): Promise<void>;
   listSessions(hostId: string): Promise<SessionRecord[]>;
   getSession(hostId: string, sessionId: string): Promise<SessionRecord | undefined>;
+  getAdminSummary(): Promise<AdminRepositorySummary>;
   close(): Promise<void>;
 }
 
@@ -100,6 +118,26 @@ export class MemoryServerRepository implements ServerRepository {
   async getSession(hostId: string, sessionId: string) {
     const session = this.sessions.get(sessionId);
     return session?.hostId === hostId ? session : undefined;
+  }
+
+  async getAdminSummary(): Promise<AdminRepositorySummary> {
+    const sessions = [...this.sessions.values()]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, 20);
+    return {
+      hostCount: this.hosts.size,
+      quizCount: this.quizzes.size,
+      sessionCount: this.sessions.size,
+      recentSessions: sessions.map((session) => ({
+        id: session.id,
+        roomCode: session.roomCode,
+        title: session.quizSnapshot.title,
+        status: session.status,
+        startedAt: session.startedAt,
+        endedAt: session.endedAt,
+        createdAt: session.createdAt,
+      })),
+    };
   }
 
   async close() {}

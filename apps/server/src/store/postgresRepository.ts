@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { Quiz } from "@quizroom/schema";
 import * as schema from "../db/schema.js";
 import type { DatabaseConnection } from "../db/client.js";
-import type { QuizRecord, ServerRepository, SessionRecord } from "./repository.js";
+import type { AdminRepositorySummary, QuizRecord, ServerRepository, SessionRecord } from "./repository.js";
 
 export class PostgresRepository implements ServerRepository {
   constructor(private readonly connection: DatabaseConnection) {}
@@ -90,6 +90,36 @@ export class PostgresRepository implements ServerRepository {
       .where(and(eq(schema.sessions.hostId, hostId), eq(schema.sessions.id, sessionId)))
       .limit(1);
     return row;
+  }
+
+  async getAdminSummary(): Promise<AdminRepositorySummary> {
+    const [hosts] = await this.db.select({ value: count() }).from(schema.hosts);
+    const [quizzes] = await this.db.select({ value: count() }).from(schema.quizzes);
+    const [sessions] = await this.db.select({ value: count() }).from(schema.sessions);
+    const recent = await this.db.select({
+      id: schema.sessions.id,
+      roomCode: schema.sessions.roomCode,
+      quizSnapshot: schema.sessions.quizSnapshot,
+      status: schema.sessions.status,
+      startedAt: schema.sessions.startedAt,
+      endedAt: schema.sessions.endedAt,
+      createdAt: schema.sessions.createdAt,
+    }).from(schema.sessions).orderBy(desc(schema.sessions.createdAt)).limit(20);
+
+    return {
+      hostCount: hosts?.value ?? 0,
+      quizCount: quizzes?.value ?? 0,
+      sessionCount: sessions?.value ?? 0,
+      recentSessions: recent.map((session) => ({
+        id: session.id,
+        roomCode: session.roomCode,
+        title: session.quizSnapshot.title,
+        status: session.status,
+        startedAt: session.startedAt,
+        endedAt: session.endedAt,
+        createdAt: session.createdAt,
+      })),
+    };
   }
 
   close() {

@@ -5,16 +5,35 @@ import { Room } from "./Room.js";
 import { generateRoomCode } from "./roomCode.js";
 import type { RoomStore } from "../store/types.js";
 
+export interface RoomManagerOptions {
+  onRemove?: (roomCode: string) => void | Promise<void>;
+  endedRoomRetentionMs?: number;
+  maxEndedRooms?: number;
+  cleanupIntervalMs?: number;
+}
+
+const DEFAULT_ENDED_ROOM_RETENTION_MS = 5 * 60 * 1000;
+const DEFAULT_MAX_ENDED_ROOMS = 100;
+const DEFAULT_CLEANUP_INTERVAL_MS = 30 * 1000;
+
 export class RoomManager {
   readonly #rooms = new Map<string, Room>();
   readonly #hosts = new Map<string, string>();
+  readonly #cleanupTimer: ReturnType<typeof setInterval>;
 
   constructor(
     private readonly store: RoomStore,
     private readonly runEffects: EffectHandler,
     private readonly now: () => number = Date.now,
     private readonly random: () => number = Math.random,
-  ) {}
+    private readonly options: RoomManagerOptions = {},
+  ) {
+    this.#cleanupTimer = setInterval(
+      () => void this.cleanupEndedRooms(),
+      options.cleanupIntervalMs ?? DEFAULT_CLEANUP_INTERVAL_MS,
+    );
+    this.#cleanupTimer.unref?.();
+  }
 
   async create(quiz: Quiz, hostId: string): Promise<Session> {
     let roomCode = generateRoomCode(this.random);
@@ -59,6 +78,26 @@ export class RoomManager {
     this.#rooms.delete(code);
     this.#hosts.delete(code);
     await this.store.delete(code);
+    await this.options.onRemove?.(code);
+  }
+
+  async cleanupEndedRooms(): Promise<void> {
+    const now = this.now();
+    const retentionMs = this.options.endedRoomRetentionMs ?? DEFAULT_ENDED_ROOM_RETENTION_MS;
+    const maxEndedRooms = this.options.maxEndedRooms ?? DEFAULT_MAX_ENDED_ROOMS;
+    const ended = [...this.#rooms.entries()]
+      .filter(([, room]) => room.session.phase === "ended")
+      .sort(([, left], [, right]) => (left.session.finishedAt ?? left.session.createdAt) - (right.session.finishedAt ?? right.session.createdAt));
+    const expired = ended.filter(([, room]) => now - (room.session.finishedAt ?? room.session.createdAt) >= retentionMs);
+    const retained = ended.filter(([, room]) => now - (room.session.finishedAt ?? room.session.createdAt) < retentionMs);
+    const overCapacity = retained.slice(0, Math.max(0, retained.length - maxEndedRooms));
+    const removeCodes = new Set([...expired, ...overCapacity].map(([code]) => code));
+
+    for (const code of removeCodes) await this.remove(code);
+  }
+
+  close(): void {
+    clearInterval(this.#cleanupTimer);
   }
 
   list(): Session[] {

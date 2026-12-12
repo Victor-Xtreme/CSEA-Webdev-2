@@ -21,6 +21,7 @@ export function SpectatorRoom() {
         {view.question.content.prompt.image && <img src={view.question.content.prompt.image.url} alt={view.question.content.prompt.image.description} />}
         {currentReveal && <p>Answer: <strong>{Array.isArray(currentReveal.answer) ? currentReveal.answer.join(", ") : String(currentReveal.answer)}</strong></p>}
         <p>{view.answeredCount} of {view.eligibleCount} answered</p>
+        {view.question.hintProgress.total > 0 && <p>{view.question.hintProgress.votes}/{view.question.hintProgress.needed} votes for the next hint</p>}
       </section>}
       <AnswerRevealHistory reveals={view.revealedAnswers} />
       <section className="panel spectator-scores"><h2>{view.phase === "ended" ? "Final leaderboard" : "Leaderboard"}</h2>{view.leaderboard.map((row) => <p key={row.playerId}><span>{row.rank}. {row.displayName}</span><strong>{row.points}</strong></p>)}</section>

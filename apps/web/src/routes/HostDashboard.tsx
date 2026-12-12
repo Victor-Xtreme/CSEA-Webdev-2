@@ -35,7 +35,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function canBuildQuiz(value: unknown): value is Quiz {
-  if (!isRecord(value) || typeof value.title !== "string" || !isRecord(value.defaults) || !isRecord(value.defaults.scoring) || !Array.isArray(value.rounds)) return false;
+  if (!isRecord(value) || typeof value.title !== "string" || !Array.isArray(value.rounds)) return false;
   return value.rounds.every((round) => {
     if (!isRecord(round) || typeof round.id !== "string" || typeof round.title !== "string" || !Array.isArray(round.questions)) return false;
     if (round.segment === "buzzer" && !isRecord(round.buzz)) return false;
@@ -45,7 +45,7 @@ function canBuildQuiz(value: unknown): value is Quiz {
       if (!isRecord(question) || typeof question.id !== "string" || !isRecord(question.prompt) || typeof question.prompt.text !== "string") return false;
       switch (question.type) {
         case "trueFalse": return typeof question.correct === "boolean";
-        case "numeric": return typeof question.correct === "number";
+        case "numeric": return typeof question.correct === "number" || question.correct === "";
         case "text": return Array.isArray(question.accepted);
         case "mcq": return Array.isArray(question.options) && question.options.every((option) => isRecord(option) && typeof option.id === "string" && typeof option.text === "string") && Array.isArray(question.correct);
         default: return false;
@@ -87,7 +87,6 @@ export function HostDashboard() {
   const [draft, setDraft] = useState(() => JSON.stringify(starterQuiz(), null, 2));
   const [status, setStatus] = useState("Loading your quiz library…");
   const [busy, setBusy] = useState(false);
-  const [visualMode, setVisualMode] = useState(true);
   const parsed = useMemo(() => parseQuizDraft(draft), [draft]);
 
   async function reload(hostToken: string) {
@@ -217,7 +216,7 @@ export function HostDashboard() {
       <div className="page-heading">
         <div><p className="eyebrow">HOST STUDIO</p><h1>Your quizzes</h1><p className="lede">Shape a quiz, then open a live room for everyone to join.</p></div>
         <div className="heading-actions">
-          <label className="button button-secondary file-button">Import JSON<input aria-label="Import quiz JSON" type="file" accept="application/json,.json" onChange={(event) => void importFile(event.currentTarget.files?.[0])} /></label>
+          <label className="button button-secondary file-button">Import quiz file<input aria-label="Import quiz file" type="file" accept="application/json,.json" onChange={(event) => void importFile(event.currentTarget.files?.[0])} /></label>
           <button className="button button-primary" onClick={startNew}>New quiz</button>
         </div>
       </div>
@@ -237,22 +236,12 @@ export function HostDashboard() {
           <div className="editor-heading"><div><p className="eyebrow">{selected ? "EDIT QUIZ" : "NEW DRAFT"}</p><h2>{selected?.title ?? "Build a quiz"}</h2></div>
             {selected && <button className="text-button danger" onClick={() => void deleteCurrent()}>Delete</button>}
           </div>
-          <div className="editor-mode" role="tablist" aria-label="Quiz editor mode">
-            <button role="tab" aria-selected={visualMode} className={visualMode ? "active" : ""} disabled={!parsed.quiz} onClick={() => setVisualMode(true)}>Visual builder</button>
-            <button role="tab" aria-selected={!visualMode} className={!visualMode ? "active" : ""} onClick={() => setVisualMode(false)}>JSON</button>
-          </div>
-          {visualMode && parsed.quiz
-            ? <QuizBuilder quiz={parsed.quiz} onChange={(quiz) => setDraft(JSON.stringify(quiz, null, 2))} />
-            : <>
-          <label className="field-label" htmlFor="quiz-json">Quiz definition (JSON)</label>
-          <textarea id="quiz-json" spellCheck={false} value={draft} onChange={(event) => setDraft(event.currentTarget.value)} aria-describedby="quiz-validation" />
-          <div id="quiz-validation" className={parsed.errors ? "validation-error" : "validation-ok"} aria-live="polite">
+          {parsed.quiz
+            ? <QuizBuilder key={selected?.id ?? "new-quiz"} quiz={parsed.quiz} onChange={(quiz) => setDraft(JSON.stringify(quiz, null, 2))} />
+            : <p className="validation-error" role="alert">This draft needs a valid quiz structure before it can be edited.</p>}
+          <div className={parsed.errors ? "validation-error" : "validation-ok"} role="status">
             {parsed.errors ? parsed.errors.slice(0, 3).join(" · ") : "Quiz structure is valid"}
           </div>
-            </>}
-          {visualMode && <div className={parsed.errors ? "validation-error" : "validation-ok"} role="status">
-            {parsed.errors ? parsed.errors.slice(0, 3).join(" · ") : "Quiz structure is valid"}
-          </div>}
           <div className="editor-actions">
             <button className="button button-primary" disabled={busy || !parsed.valid || !parsed.quiz} onClick={() => void saveQuiz()}>{selected ? "Save changes" : "Save quiz"}</button>
             {selected && <>
@@ -261,7 +250,7 @@ export function HostDashboard() {
               <button className="button button-secondary" disabled={busy} onClick={() => void launchRoom()}>Create room</button>
             </>}
           </div>
-          <p className="editor-help">Use the visual builder for common quiz edits, or JSON mode for segment-specific settings, hints, images, and advanced options. The server validates every saved quiz.</p>
+          <p className="editor-help">Set up questions and rounds here. Advanced question settings include hints, timing, scoring, and hint voting. The server checks the quiz before saving.</p>
         </section>
       </div>
       <p className="back-link"><Link to="/">← Back home</Link></p>

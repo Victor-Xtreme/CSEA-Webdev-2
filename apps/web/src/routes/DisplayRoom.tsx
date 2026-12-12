@@ -60,6 +60,7 @@ export function DisplayRoom() {
           {question.content.prompt.image && <ProjectorImage key={question.content.questionId} image={question.content.prompt.image} />}
           {question.content.options && <div className="projector-options">{question.content.options.map((option) => <div key={option.id}>{option.text}</div>)}</div>}
           {question.content.hints.length > 0 && <div className="projector-hints"><strong>HINTS</strong>{question.content.hints.map((hint) => <p key={hint.index}>{hint.text}</p>)}</div>}
+          {question.hintProgress.total > 0 && <p className="projector-hint-votes">{question.hintProgress.votes}/{question.hintProgress.needed} votes for the next hint</p>}
           {currentReveal && <p className="projector-answer-reveal">Answer: <strong>{Array.isArray(currentReveal.answer) ? currentReveal.answer.join(", ") : String(currentReveal.answer)}</strong></p>}
           <div className="projector-progress"><span>{publicView.answeredCount} of {publicView.eligibleCount} answered</span><div>{publicView.players.map((player) => <span key={player.id} className={publicView.answeredPlayerIds.includes(player.id) ? "answered" : "not-answered"} title={player.displayName}>{player.displayName.slice(0, 1).toUpperCase()}</span>)}</div></div>
           {question.turn && <p className="projector-turn">{publicView.players.find((player) => player.id === question.turn?.playerId)?.displayName ?? "Player"} has the turn</p>}
