@@ -4,6 +4,7 @@ import { loadHostToken } from "../net/reconnect.js";
 import { createRoomConnection, type MessageAck, type RoomConnection } from "../net/socket.js";
 import type { ClientMessage } from "@quizroom/schema";
 import { useRoomStore } from "../net/store.js";
+import { HostPlayerRoster } from "./HostPlayerRoster.js";
 
 export function HostRoom() {
   const { code = "" } = useParams();
@@ -13,7 +14,6 @@ export function HostRoom() {
   const [connection, setConnection] = useState<RoomConnection>();
   const [actionError, setActionError] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
   const hostView = useRoomStore((state) => state.hostView);
   const error = useRoomStore((state) => state.error);
   const status = useRoomStore((state) => state.status);
@@ -77,9 +77,6 @@ export function HostRoom() {
 
   const view = hostView?.public;
   const controls = hostView?.controls;
-  const selectedPlayer = hostView?.players.find((player) => player.id === selectedPlayerId);
-  const selectedAnswers = hostView?.answerHistory.filter((entry) => entry.playerId === selectedPlayerId) ?? [];
-  const selectedLedger = hostView?.ledger.filter((entry) => entry.playerId === selectedPlayerId) ?? [];
   const joinUrl = `${window.location.origin}/play/${roomCode}`;
   return (
     <section className="page-shell room-page">
@@ -139,38 +136,9 @@ export function HostRoom() {
             </section>}
           </>}
         </section>
-        <aside className="panel room-roster">
-          <div className="roster-heading"><h2>Players</h2><span>{view?.players.length ?? 0}</span></div>
-          <ol>{view?.players.map((player) => <li key={player.id}>
-            <span className={`presence ${player.connected ? "online" : "offline"}`} />
-            <button className="player-name-link" onClick={() => setSelectedPlayerId(player.id)} aria-label={`View ${player.displayName}'s answers and score ledger`}>{player.displayName}</button>
-            <small>{player.connected ? "Here" : "Reconnecting"}</small>
-          </li>)}</ol>
-          {view && view.leaderboard.length > 0 && <>
-            <h2 className="roster-subheading">Leaderboard</h2>
-            <ol className="leaderboard-list">{view.leaderboard.map((row) => <li key={row.playerId}><span>{row.rank}. {row.displayName}</span><strong>{row.points}</strong></li>)}</ol>
-          </>}
-          {selectedPlayer && <section className="player-detail">
-            <div className="player-detail-heading"><h2>{selectedPlayer.displayName}</h2><button className="text-button" onClick={() => setSelectedPlayerId(undefined)}>Close</button></div>
-            <h3>Answers</h3>
-            {selectedAnswers.length ? <ol className="player-answer-history">{selectedAnswers.map((entry) => <li key={`${entry.roundId}:${entry.questionId}:${entry.submittedAt}`}>
-              <strong>{entry.roundTitle} · {entry.questionPrompt}</strong>
-              <span>Answer: {formatAnswer(entry.answer)}</span>
-              <small className={`answer-status answer-status-${entry.result}`}>{entry.result}{entry.points !== undefined ? ` · ${entry.points} points` : " · awaiting verdict"}</small>
-            </li>)}</ol> : <p className="muted">This player has not submitted an answer yet.</p>}
-            <h3>Score ledger</h3>
-            {selectedLedger.length ? <ol className="player-ledger">{selectedLedger.map((entry) => <li key={entry.id} className={entry.voided ? "ledger-voided" : ""}>
-              <span>{entry.kind}{entry.questionId ? ` · ${selectedAnswers.find((answerEntry) => answerEntry.questionId === entry.questionId)?.questionPrompt ?? entry.questionId}` : ""}{entry.reason ? ` · ${entry.reason}` : ""}{entry.voided ? " · voided" : ""}</span>
-              <strong>{entry.points > 0 ? "+" : ""}{entry.points}</strong>
-            </li>)}</ol> : <p className="muted">No score entries yet.</p>}
-          </section>}
-        </aside>
+        <HostPlayerRoster hostView={hostView} onSend={send} />
       </div>
       <p className="back-link"><button className="text-button" onClick={() => navigate("/host")}>← Back to quiz library</button></p>
     </section>
   );
-}
-
-function formatAnswer(answer: string | string[] | boolean | number) {
-  return Array.isArray(answer) ? answer.join(", ") : String(answer);
 }

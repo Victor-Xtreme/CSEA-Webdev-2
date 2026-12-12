@@ -107,6 +107,7 @@ export function createApplication(options: { repository?: ServerRepository } = {
     store,
     scheduler,
     hub,
+    repository,
     log: (level, message, context) => logger[level](message, context),
   });
   const rooms = new RoomManager(store, runEffects);
@@ -353,12 +354,23 @@ export function createApplication(options: { repository?: ServerRepository } = {
         code: "ROOM_CLOSED" as const,
         message: "Room is no longer available",
       };
+    const kickTargetIsInRoom = message.type === "host.kickPlayer" &&
+      Object.hasOwn(room.session.players, message.data.playerId);
     return dispatchClientMessage(
       room,
       message,
       currentState.identity,
       expectedRevision(message),
-    );
+    ).then((result) => {
+      if (
+        result.ok &&
+        kickTargetIsInRoom &&
+        message.type === "host.kickPlayer" &&
+        room.session.kickedPlayerIds?.includes(message.data.playerId)
+      )
+        io.in(playerChannel(message.data.playerId)).disconnectSockets(true);
+      return result;
+    });
   }
 
   async function resumePlayer(

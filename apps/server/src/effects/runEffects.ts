@@ -9,6 +9,7 @@ import {
 import { ServerMessageSchema, type Session } from "@quizroom/schema";
 import type { RoomStore } from "../store/types.js";
 import type { Scheduler } from "../rooms/scheduler.js";
+import type { ServerRepository } from "../store/repository.js";
 
 export interface RealtimeHub {
   publishPublic(roomCode: string, message: unknown): void;
@@ -21,6 +22,7 @@ export interface EffectRunnerOptions {
   store: RoomStore;
   scheduler: Scheduler;
   hub: RealtimeHub;
+  repository?: ServerRepository;
   now?: () => number;
   log?: (
     level: "info" | "warn",
@@ -97,6 +99,11 @@ export function createEffectRunner(options: EffectRunnerOptions) {
           break;
         case "persist":
           await options.store.put(session);
+          await options.repository?.updateSessionMetadata(session.id, {
+            status: session.phase,
+            startedAt: session.startedAt === null ? null : new Date(session.startedAt),
+            endedAt: session.finishedAt === null ? null : new Date(session.finishedAt),
+          });
           break;
         case "protocolError":
           options.hub.publishPlayer(

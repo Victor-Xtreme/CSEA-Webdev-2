@@ -32,6 +32,7 @@ export interface ServerRepository {
   updateQuiz(hostId: string, quizId: string, definition: Quiz): Promise<QuizRecord | undefined>;
   deleteQuiz(hostId: string, quizId: string): Promise<boolean>;
   createSession(record: SessionRecord): Promise<void>;
+  updateSessionMetadata(sessionId: string, metadata: Pick<SessionRecord, "status" | "startedAt" | "endedAt">): Promise<void>;
   listSessions(hostId: string): Promise<SessionRecord[]>;
   getSession(hostId: string, sessionId: string): Promise<SessionRecord | undefined>;
   close(): Promise<void>;
@@ -85,6 +86,11 @@ export class MemoryServerRepository implements ServerRepository {
 
   async createSession(record: SessionRecord) {
     this.sessions.set(record.id, structuredClone(record));
+  }
+
+  async updateSessionMetadata(sessionId: string, metadata: Pick<SessionRecord, "status" | "startedAt" | "endedAt">) {
+    const session = this.sessions.get(sessionId);
+    if (session) this.sessions.set(sessionId, { ...session, ...structuredClone(metadata) });
   }
 
   async listSessions(hostId: string) {

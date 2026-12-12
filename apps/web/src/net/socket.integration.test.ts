@@ -36,6 +36,7 @@ describe("web Socket.IO client", () => {
     const address = server.app.server.address();
     if (!address || typeof address === "string") throw new Error("Server did not bind a TCP port");
     const localStorage = new Map<string, string>();
+    const sessionStorage = new Map<string, string>();
     vi.stubGlobal("window", {
       location: { origin: `http://127.0.0.1:${address.port}` },
       setInterval: globalThis.setInterval.bind(globalThis),
@@ -44,6 +45,11 @@ describe("web Socket.IO client", () => {
         getItem: (key: string) => localStorage.get(key) ?? null,
         setItem: (key: string, value: string) => localStorage.set(key, value),
         removeItem: (key: string) => localStorage.delete(key),
+      },
+      sessionStorage: {
+        getItem: (key: string) => sessionStorage.get(key) ?? null,
+        setItem: (key: string, value: string) => sessionStorage.set(key, value),
+        removeItem: (key: string) => sessionStorage.delete(key),
       },
     });
 
@@ -57,7 +63,7 @@ describe("web Socket.IO client", () => {
       await waitUntil(() => Boolean(useRoomStore.getState().playerId && useRoomStore.getState().resumeToken), "Player did not join the room");
       const playerId = useRoomStore.getState().playerId!;
       const resumeToken = useRoomStore.getState().resumeToken!;
-      expect(localStorage.get(`quizroom.resume:${roomCode}`)).toBe(resumeToken);
+      expect(sessionStorage.get(`quizroom.resume:${roomCode}`)).toBe(resumeToken);
 
       await room.dispatch({ type: "game.start" });
       const questionId = room.session.questionRun?.questionId;

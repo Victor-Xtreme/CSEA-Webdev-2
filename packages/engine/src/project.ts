@@ -180,7 +180,9 @@ export function projectPrivate(
     result: attempt?.result === "pending" || (attempt && (session.revealHistory ?? []).some((item) => item.view.questionId === run?.questionId && item.released))
       ? attempt.result
       : null,
-    points: attempt?.points ?? null,
+    points: attempt && (attempt.result === "pending" || (session.revealHistory ?? []).some((item) => item.view.questionId === run?.questionId && item.released))
+      ? attempt.points ?? null
+      : null,
     canAnswer: Boolean(
       run &&
       session.phase === "running" &&
@@ -266,7 +268,10 @@ export function projectHost(session: Session): HostView {
       tieBreakEligiblePlayerIds: session.tieBreakEligiblePlayerIds ?? [],
       winnerPlayerId: session.winnerPlayerId ?? null,
     },
-    players: Object.values(session.players),
+    players: Object.values(session.players).map((player) => ({
+      ...player,
+      kicked: (session.kickedPlayerIds ?? []).includes(player.id),
+    })),
     answerHistory: (session.answerHistory ?? []).map((entry) => {
       const round = session.quiz.rounds.find((item) => item.id === entry.roundId);
       const question = round?.questions.find((item) => item.id === entry.questionId);

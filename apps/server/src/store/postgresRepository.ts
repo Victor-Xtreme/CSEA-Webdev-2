@@ -75,6 +75,10 @@ export class PostgresRepository implements ServerRepository {
     await this.db.insert(schema.sessions).values(record);
   }
 
+  async updateSessionMetadata(sessionId: string, metadata: Pick<SessionRecord, "status" | "startedAt" | "endedAt">) {
+    await this.db.update(schema.sessions).set(metadata).where(eq(schema.sessions.id, sessionId));
+  }
+
   async listSessions(hostId: string): Promise<SessionRecord[]> {
     return this.db.select().from(schema.sessions)
       .where(eq(schema.sessions.hostId, hostId))

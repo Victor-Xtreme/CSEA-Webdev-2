@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { validateQuiz, type Quiz } from "@quizroom/schema";
 import { RoomManager } from "../../rooms/RoomManager.js";
+import { activePlayers } from "@quizroom/engine";
 import type { ServerRepository } from "../../store/repository.js";
 import { bearerToken, type HostAuth } from "../plugins/hostAuth.js";
 
@@ -19,7 +20,7 @@ export function registerRoomRoutes(
       exists: true,
       joinable: room.session.phase === "lobby",
       roomCode: room.session.roomCode,
-      playerCount: Object.keys(room.session.players).length,
+      playerCount: activePlayers(room.session).length,
     };
   });
 

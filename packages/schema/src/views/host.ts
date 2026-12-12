@@ -26,6 +26,7 @@ export const HostViewSchema = z
           id: z.string(),
           displayName: z.string(),
           connected: z.boolean(),
+          kicked: z.boolean(),
           joinedAt: z.number(),
           lastSeenAt: z.number(),
         })
