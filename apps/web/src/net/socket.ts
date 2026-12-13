@@ -9,10 +9,10 @@ export type MessageAck =
   | { ok: false; code?: string; message?: string; handled?: false };
 
 export interface RoomConnectionOptions {
-  roomCode: string;
+  hostId: string;
+  roomName: string;
   role: "host" | "player" | "spectator" | "display";
   displayName?: string;
-  hostToken?: string;
   resumeToken?: string;
   serverUrl?: string;
   store?: typeof useRoomStore;
@@ -29,7 +29,8 @@ const viteEnvironment = (import.meta as ImportMeta & { env: { VITE_SERVER_URL?: 
 const serverUrl = () => viteEnvironment.VITE_SERVER_URL || window.location.origin;
 
 export function createRoomConnection(options: RoomConnectionOptions): RoomConnection {
-  const roomCode = options.roomCode.trim().toUpperCase();
+  const roomName = options.roomName.trim();
+  const roomKey = `${options.hostId}\u0000${roomName.toLowerCase()}`;
   const store = options.store ?? useRoomStore;
   const clock = new ClockSynchronizer();
   let pingSentAt: number | undefined;
@@ -41,29 +42,30 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
     reconnectionDelay: 500,
     reconnectionDelayMax: 5000,
     auth: options.role === "host"
-      ? { roomCode, hostToken: options.hostToken }
+      ? { roomName, hostId: options.hostId }
       : {},
   });
-  store.getState().setRoom(roomCode, options.role);
+  store.getState().setRoom(roomKey, options.role);
   store.getState().setStatus("connecting");
 
   socket.on("connect", () => {
     store.getState().setStatus("connected");
     if (options.role === "host") return;
     const token = options.role === "player"
-      ? options.resumeToken ?? loadResumeToken(roomCode)
+      ? options.resumeToken ?? loadResumeToken(roomKey)
       : undefined;
     const message: ClientMessage = token
       ? { type: "room.resume", data: { resumeToken: token } }
       : options.role === "player"
         ? {
           type: "room.join",
-          data: { roomCode, role: "player", displayName: options.displayName ?? "Player" },
+          data: { hostId: options.hostId, roomName, role: "player", displayName: options.displayName ?? "Player" },
         }
         : {
             type: "room.join",
             data: {
-              roomCode,
+              hostId: options.hostId,
+              roomName,
               role: options.role,
               displayName: options.displayName ?? (options.role === "display" ? "Display" : "Spectator"),
             },
@@ -134,6 +136,6 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
 function applyMessage(message: ServerMessage, store: typeof useRoomStore) {
   store.getState().applyServerMessage(message);
   const state = store.getState();
-  if (message.type === "room.joined" && message.data.resumeToken && state.roomCode)
-    saveResumeToken(state.roomCode, message.data.resumeToken);
+  if (message.type === "room.joined" && message.data.resumeToken && state.roomKey)
+    saveResumeToken(state.roomKey, message.data.resumeToken);
 }

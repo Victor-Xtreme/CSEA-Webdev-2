@@ -18,7 +18,7 @@ export function registerAdminRoutes(
       const players = activePlayers(session);
       return {
         sessionId: session.id,
-        roomCode: session.roomCode,
+        roomName: session.roomName,
         quizTitle: session.quiz.title,
         phase: session.phase,
         createdAt: session.createdAt,

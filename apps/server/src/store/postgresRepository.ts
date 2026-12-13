@@ -15,15 +15,15 @@ export class PostgresRepository implements ServerRepository {
     return this.connection.db;
   }
 
-  async createHost(id: string, tokenHash: string) {
-    await this.db.insert(schema.hosts).values({ id, tokenHash });
+  async createHost(id: string) {
+    await this.db.insert(schema.hosts).values({ id }).onConflictDoNothing();
   }
 
-  async findHostByTokenHash(tokenHash: string) {
+  async findHostById(id: string) {
     const [row] = await this.db
       .select({ id: schema.hosts.id })
       .from(schema.hosts)
-      .where(eq(schema.hosts.tokenHash, tokenHash))
+      .where(eq(schema.hosts.id, id))
       .limit(1);
     return row?.id;
   }
@@ -75,12 +75,6 @@ export class PostgresRepository implements ServerRepository {
 
   async createSession(record: SessionRecord) {
     await this.db.insert(schema.sessions).values(record);
-  }
-
-  async hasSessionRoomCode(roomCode: string) {
-    const [row] = await this.db.select({ id: schema.sessions.id }).from(schema.sessions)
-      .where(eq(schema.sessions.roomCode, roomCode)).limit(1);
-    return row !== undefined;
   }
 
   async persistSessionState(session: Session) {
@@ -227,7 +221,7 @@ export class PostgresRepository implements ServerRepository {
     const [sessions] = await this.db.select({ value: count() }).from(schema.sessions);
     const recent = await this.db.select({
       id: schema.sessions.id,
-      roomCode: schema.sessions.roomCode,
+      roomName: schema.sessions.roomName,
       quizSnapshot: schema.sessions.quizSnapshot,
       status: schema.sessions.status,
       startedAt: schema.sessions.startedAt,
@@ -241,7 +235,7 @@ export class PostgresRepository implements ServerRepository {
       sessionCount: sessions?.value ?? 0,
       recentSessions: recent.map((session) => ({
         id: session.id,
-        roomCode: session.roomCode,
+        roomName: session.roomName,
         title: session.quizSnapshot.title,
         status: session.status,
         startedAt: session.startedAt,

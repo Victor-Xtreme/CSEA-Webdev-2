@@ -23,7 +23,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     "room.join",
     z
       .object({
-        roomCode: z.string(),
+        hostId: z.string().min(1).max(100),
+        roomName: z.string().min(1).max(64),
         displayName: z.string().min(1).max(40),
         role: z.enum(["player", "spectator", "display"]),
         resumeToken: z.string().optional(),
@@ -58,7 +59,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   // ---- host ----
   message(
     "host.createRoom",
-    z.object({ quiz: z.unknown(), roomCode: z.string().optional() }).strict(),
+    z.object({ quiz: z.unknown(), roomName: z.string().optional() }).strict(),
   ),
   message(
     "host.command",

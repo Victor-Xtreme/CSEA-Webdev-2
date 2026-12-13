@@ -10,10 +10,19 @@ Question types: multiple choice, true/false, written answer, numeric. Round type
 |---|---|
 | `packages/schema`: quiz format, views, protocol | done |
 | `packages/engine`: grading, scoring, game logic, projections | done |
-| `apps/server`: rooms, sockets, REST API, Postgres metadata | Phases 3–5 done; durable answer history pending (Phase 6) |
-| `apps/web`: host, player, spectator and display screens | Phases 4–5 done; history and polish pending |
+| `apps/server`: rooms, sockets, REST API, Postgres metadata | Phases 3–5 done; Phase 6 persistence/history in progress |
+| `apps/web`: host, player, spectator and display screens | Phases 4–5 done; Phase 6 host history in progress |
 
 The plan and the reasoning behind it are in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+<details>
+<summary>Prototype host IDs and security scope</summary>
+
+Hosts choose a plain string ID. The server uses that value to associate quizzes, rooms, and history, but it does not verify that a request really belongs to that host. Anyone who knows an ID can use it to access or change the associated data and control its active rooms. Host authentication and authorization were beyond the scope of this project, so do not treat host IDs as passwords or private credentials.
+
+Existing quizzes remain under their previous host UUID string after the database migration. Enter that exact ID to keep using them; you can find prior IDs in the `hosts.id` column. New hosts can choose a readable ID.
+
+</details>
 
 ## Requirements
 
@@ -33,7 +42,7 @@ Run everything from the repository root; use `pnpm --filter @quizroom/<package> 
 
 > **Development only:** `/admin` and `/api/admin/overview` are unauthenticated and expose operational details. Remove the admin route, API endpoint, and navigation link before deploying this app publicly.
 
-Ended room processes stay available for five minutes so players can view final results. A background cleanup removes them from memory after that; if more than 100 ended rooms accumulate, it removes the oldest completed rooms first. Persisted session records remain available in recent history.
+Players join using a host ID and room name. Room names are scoped to a host, so different hosts can use the same name. Ended room processes stay available for five minutes so players can view final results. A background cleanup removes them from memory after that; if more than 100 ended rooms accumulate, it removes the oldest completed rooms first. Persisted session records remain available in recent history.
 
 ## Layout
 

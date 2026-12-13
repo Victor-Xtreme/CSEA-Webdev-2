@@ -20,7 +20,7 @@ describe("room store", () => {
 
   it("applies new public snapshots and ignores older revisions", () => {
     const view = (revision: number) => ({
-      sessionId: "session-1", roomCode: "ABC234", revision, phase: "lobby",
+      sessionId: "session-1", roomName: "test-room", revision, phase: "lobby",
       round: null, question: null, players: [], answeredCount: 0, eligibleCount: 0, answeredPlayerIds: [], leaderboard: [], revealedAnswers: [],
     });
     for (const revision of [3, 2]) {

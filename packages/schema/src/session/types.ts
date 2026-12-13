@@ -90,6 +90,9 @@ export interface LedgerEntry {
 
 export interface Session {
   id: SessionId;
+  hostId: string;
+  roomName: string;
+  /** Private runtime key used for routing; players join by hostId + roomName. */
   roomCode: string;
   phase: SessionPhase;
   quiz: ResolvedQuiz;

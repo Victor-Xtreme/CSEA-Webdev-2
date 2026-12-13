@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { loadHostToken } from "../net/reconnect.js";
+import { loadHostId } from "../net/reconnect.js";
 import { createRoomConnection, type MessageAck, type RoomConnection } from "../net/socket.js";
 import type { ClientMessage } from "@quizroom/schema";
 import { useRoomStore } from "../net/store.js";
 import { HostPlayerRoster } from "./HostPlayerRoster.js";
 
 export function HostRoom() {
-  const { code = "" } = useParams();
-  const roomCode = code.toUpperCase();
+  const { hostId: routeHostId = "", roomName = "" } = useParams();
   const navigate = useNavigate();
-  const hostToken = loadHostToken();
+  const hostId = loadHostId();
   const [connection, setConnection] = useState<RoomConnection>();
   const [actionError, setActionError] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
@@ -19,11 +18,11 @@ export function HostRoom() {
   const status = useRoomStore((state) => state.status);
 
   useEffect(() => {
-    if (!hostToken || !roomCode) return;
-    const roomConnection = createRoomConnection({ roomCode, role: "host", hostToken });
+    if (!hostId || hostId !== routeHostId || !roomName) return;
+    const roomConnection = createRoomConnection({ hostId, roomName, role: "host" });
     setConnection(roomConnection);
     return () => roomConnection.disconnect();
-  }, [hostToken, roomCode]);
+  }, [hostId, routeHostId, roomName]);
 
   async function command(commandName: "start" | "advance" | "end") {
     if (!connection || !hostView) return;
@@ -66,30 +65,31 @@ export function HostRoom() {
         field.remove();
         if (!copied) throw new Error("Clipboard fallback failed");
       } catch {
-        setCopyNotice("Could not copy. Select and copy the room code manually.");
+        setCopyNotice("Could not copy. Select and copy the room name manually.");
         return;
       }
     }
     setCopyNotice(`${label} copied`);
   }
 
-  if (!hostToken) return <section className="page-shell panel empty-state"><h1>Host key not found</h1><p>Return to host studio and open a room from your quiz library.</p><Link className="button button-primary" to="/host">Open host studio</Link></section>;
+  if (!hostId || hostId !== routeHostId) return <section className="page-shell panel empty-state"><h1>Host ID not found</h1><p>Return to host studio and open a room from your quiz library.</p><Link className="button button-primary" to="/host">Open host studio</Link></section>;
 
   const view = hostView?.public;
   const controls = hostView?.controls;
-  const joinUrl = `${window.location.origin}/play/${roomCode}`;
+  const joinUrl = `${window.location.origin}/play/${encodeURIComponent(hostId)}/${encodeURIComponent(roomName)}`;
   return (
     <section className="page-shell room-page">
       <div className="room-heading host-room-heading">
         <p className="eyebrow">HOST CONTROL ROOM</p>
         <div className="room-share-group">
-          <h1 className="room-code">{roomCode}</h1>
+          <h1 className="room-code">{roomName}</h1>
           <div className="room-share-actions">
-            <button className="button button-secondary" onClick={() => void copyText(roomCode, "Room code")}>Copy room code</button>
+            <button className="button button-secondary" onClick={() => void copyText(roomName, "Room name")}>Copy room name</button>
             <button className="button button-secondary" onClick={() => void copyText(joinUrl, "Quiz link")}>Copy quiz link</button>
           </div>
         </div>
-        <p className="lede">Share the code or link so players can join.</p>
+        <p className="lede">Share your host ID and room name, or send the join link.</p>
+        <p className="room-host-id">Host ID: <strong>{hostId}</strong></p>
         {copyNotice && <p className="copy-notice" role="status">{copyNotice}</p>}
       </div>
       <p className={`connection-status status-${status}`}><span className="live-dot" />{status === "connected" ? "Connected" : status === "reconnecting" ? "Reconnecting…" : status}</p>

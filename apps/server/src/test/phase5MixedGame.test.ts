@@ -66,10 +66,11 @@ describe("Phase 5 mixed-game flow", () => {
         removeItem: (key: string) => storage.delete(key),
       },
     });
-    const created = await server.app.inject({ method: "POST", url: "/api/rooms", payload: mixedQuiz });
+    const hostId = "mixed-game-host";
+    const roomName = "mixed-game";
+    const created = await server.app.inject({ method: "POST", url: "/api/rooms", headers: { "x-host-id": hostId }, payload: { quiz: mixedQuiz, roomName } });
     expect(created.statusCode).toBe(201);
-    const { roomCode, hostToken } = created.json() as { roomCode: string; hostToken: string };
-    const room = server.rooms.get(roomCode);
+    const room = server.rooms.getForHostAndName(hostId, roomName);
     if (!room) throw new Error("Quiz room was not registered");
     const activeRoom = room;
     const serverUrl = `http://127.0.0.1:${address.port}`;
@@ -78,11 +79,11 @@ describe("Phase 5 mixed-game flow", () => {
     const displayStore = createRoomStore();
     const firstStore = createRoomStore();
     const secondStore = createRoomStore();
-    const host = createRoomConnection({ roomCode, role: "host", hostToken, serverUrl, store: hostStore });
-    const display = createRoomConnection({ roomCode, role: "display", serverUrl, store: displayStore });
+    const host = createRoomConnection({ hostId, roomName, role: "host", serverUrl, store: hostStore });
+    const display = createRoomConnection({ hostId, roomName, role: "display", serverUrl, store: displayStore });
     // Each simulated player is a separate browser profile; don't share the test window's resume token.
-    const first = createRoomConnection({ roomCode, role: "player", displayName: "First", resumeToken: "", serverUrl, store: firstStore });
-    const second = createRoomConnection({ roomCode, role: "player", displayName: "Second", resumeToken: "", serverUrl, store: secondStore });
+    const first = createRoomConnection({ hostId, roomName, role: "player", displayName: "First", resumeToken: "", serverUrl, store: firstStore });
+    const second = createRoomConnection({ hostId, roomName, role: "player", displayName: "Second", resumeToken: "", serverUrl, store: secondStore });
     connections.push(host, display, first, second);
     await waitUntil(() => Boolean(hostStore.getState().hostView && firstStore.getState().playerId && secondStore.getState().playerId), "Host, display, and players did not join");
     const firstId = firstStore.getState().playerId!;

@@ -1,24 +1,29 @@
 import type { FastifyInstance } from "fastify";
-import { bearerToken, type HostAuth } from "../plugins/hostAuth.js";
+import { requestedHostId, type HostIdentity } from "../plugins/hostIdentity.js";
 import type { ServerRepository } from "../../store/repository.js";
 
 export function registerSessionRoutes(
   app: FastifyInstance,
   repository: ServerRepository,
-  hostAuth: HostAuth,
+  hostIdentity: HostIdentity,
 ) {
   app.get("/api/sessions", async (request, reply) => {
-    const token = bearerToken(request.headers.authorization);
-    const hostId = token ? await hostAuth.resolve(token) : undefined;
-    if (!hostId) return reply.code(401).send({ error: "unauthorized" });
-    return repository.listSessions(hostId);
+    const hostId = await hostIdentity.identify(requestedHostId(request.headers));
+    if (!hostId) return reply.code(400).send({ error: "host_id_required" });
+    const sessions = await repository.listSessions(hostId);
+    return sessions.map(({ roomCode: _roomKey, ...session }) => {
+      void _roomKey;
+      return session;
+    });
   });
 
   app.get<{ Params: { id: string } }>("/api/sessions/:id", async (request, reply) => {
-    const token = bearerToken(request.headers.authorization);
-    const hostId = token ? await hostAuth.resolve(token) : undefined;
-    if (!hostId) return reply.code(401).send({ error: "unauthorized" });
+    const hostId = await hostIdentity.identify(requestedHostId(request.headers));
+    if (!hostId) return reply.code(400).send({ error: "host_id_required" });
     const session = await repository.getSessionHistory(hostId, request.params.id);
-    return session ? session : reply.code(404).send({ error: "not_found" });
+    if (!session) return reply.code(404).send({ error: "not_found" });
+    const { roomCode: _roomKey, ...publicSession } = session;
+    void _roomKey;
+    return publicSession;
   });
 }

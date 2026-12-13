@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 5 done; Phase 6 in progress. Updated 2026-12-12 to record the first persistence and host-history implementation.
+> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 5 done; Phase 6 in progress. Updated 2026-12-13 for persistence and host-scoped room names.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
@@ -29,7 +29,7 @@
 
 ### 1.1 MVP (from the original spec)
 
-- Create and join rooms by unique code; many concurrent rooms and players.
+- Create and join rooms by host ID plus room name; names are scoped to a host so separate hosts can reuse them.
 - WebSocket backend for real-time communication.
 - Host dashboard: create quizzes, add questions, configure timers, start and end games.
 - Questions shown simultaneously to all players with a synchronized countdown.
@@ -71,7 +71,7 @@
 
 ### 1.4 Non-goals
 
-Accounts and login (anonymous host identity for now), native mobile apps, voice answers, teams, wagers, payments.
+Host authentication and ownership checks (outside this project's scope), native mobile apps, voice answers, teams, wagers, payments.
 
 ---
 
@@ -144,7 +144,7 @@ quizroom/
 │   │   ├── fixtures/                 # valid and invalid sample quizzes
 │   │   ├── src/
 │   │   │   ├── index.ts
-│   │   │   ├── ids.ts                # PlayerId, QuestionId, room code types
+│   │   │   ├── ids.ts                # PlayerId, QuestionId, room identifiers
 │   │   │   ├── quiz/
 │   │   │   │   ├── quiz.ts           # Quiz, Round, Question unions
 │   │   │   │   ├── settings.ts       # Settings, HintVoting, TurnConfig, BuzzConfig
@@ -205,7 +205,7 @@ quizroom/
 │   │       ├── config.ts             # env parsing
 │   │       ├── http/
 │   │       │   ├── routes/           # quizzes.ts, rooms.ts, sessions.ts, health.ts
-│   │       │   └── plugins/          # hostAuth.ts
+│   │       │   └── plugins/          # hostIdentity.ts (plain IDs; no auth)
 │   │       ├── realtime/
 │   │       │   ├── gateway.ts        # Socket.IO server setup
 │   │       │   ├── handlers/         # join.ts, answer.ts, host.ts, hints.ts
@@ -215,7 +215,6 @@ quizroom/
 │   │       ├── rooms/
 │   │       │   ├── RoomManager.ts    # lifecycle, lookup, cleanup
 │   │       │   ├── Room.ts           # command queue + engine + effect runner
-│   │       │   ├── roomCode.ts
 │   │       │   └── scheduler.ts      # timers → timer.fired commands
 │   │       ├── effects/
 │   │       │   └── runEffects.ts     # broadcast views, schedule, persist
@@ -485,6 +484,9 @@ These are the types in `packages/schema/src/session/types.ts`. They are internal
 ```ts
 export interface Session {
   id: SessionId;
+  hostId: string;
+  roomName: string;
+  /** Private server routing key. Players join with hostId + roomName. */
   roomCode: string;
   phase: "lobby" | "running" | "paused" | "ended";
   quiz: ResolvedQuiz;                 // frozen snapshot at start
@@ -553,14 +555,14 @@ The quiz file is stored as validated JSONB instead of being normalized into ques
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `hosts` | `id`, `token_hash`, `created_at` | Anonymous host identity for now (ADR-0004) |
+| `hosts` | `id text`, `created_at` | User-chosen host ID; currently not authenticated |
 | `quizzes` | `id`, `host_id`, `title`, `schema_version`, `definition jsonb`, `created_at`, `updated_at` | Definition validated by Zod on every write |
-| `sessions` | `id`, `quiz_id`, `host_id`, `room_code`, `quiz_snapshot jsonb`, `status`, `started_at`, `ended_at` | Snapshot is frozen, so later quiz edits never alter history |
+| `sessions` | `id`, `quiz_id`, `host_id`, private `room_code`, `room_name`, `quiz_snapshot jsonb`, `status`, `started_at`, `ended_at` | Snapshot is frozen; room names can repeat across hosts and sessions |
 | `session_players` | `id`, `session_id`, `name`, `joined_at`, `final_score`, `final_rank` | One row per player per session |
 | `attempts` | `id`, `session_id`, `player_id`, `question_id`, `answer jsonb`, `elapsed_ms`, `pass_depth`, `verdict`, `received_at` | Written at question close, not on the hot path |
 | `ledger_entries` | `id`, `session_id`, `player_id`, `question_id`, `attempt_id`, `kind`, `points`, `reason`, `voided`, `at` | Source of truth for scores and analytics |
 
-Live game state stays in memory (and Redis snapshots in phase 8). It is not written per answer. Attempts and ledger entries are buffered and flushed when a question closes and when the game ends.
+Live game state stays in memory (and Redis snapshots in phase 8). Session history, attempts, and ledger entries are currently upserted at game state persistence points.
 
 ### 6.5 Views (what each viewer may see)
 
@@ -598,7 +600,7 @@ Rules that exist to prevent leaks:
   "data": {
     "revision": 12,
     "view": {
-      "sessionId": "s1", "roomCode": "ABC234", "revision": 12, "phase": "running",
+      "sessionId": "s1", "roomName": "final-round", "revision": 12, "phase": "running",
       "round": { "id": "r2", "title": "Pass it on", "index": 2, "total": 3 },
       "question": {
         "phase": "open", "segmentPhase": "turn", "index": 1, "total": 1,
@@ -646,7 +648,7 @@ Message naming is `domain.action`. Envelopes are `{ type, requestId?, data }`. S
 
 | Message | Who |
 |---|---|
-| `room.join`, `room.resume` | any |
+| `room.join` (`hostId` + `roomName`), `room.resume` | any |
 | `player.answer`, `player.buzz`, `player.hintVote` | player |
 | `player.pass` (optional `targetPlayerId`), `player.cancelTurn` | player holding a round-robin turn |
 | `host.createRoom`, `host.command` (start, advance, pause, resume, end, cancelQuestion), `host.kickPlayer` | host |
@@ -675,13 +677,13 @@ Host messages may carry `expectedRevision` (conflict detection) and, where it ma
 
 | Method and path | Purpose |
 |---|---|
-| `POST /api/hosts` | Create an anonymous host identity, returns a host token |
+| `POST /api/hosts` | Register a user-chosen host ID |
 | `GET /api/quizzes` · `POST /api/quizzes` | List and create quizzes (body validated against the schema) |
 | `GET /api/quizzes/:id` · `PUT` · `DELETE` | Read, update, delete |
 | `POST /api/quizzes/import` | Validate and import a quiz file |
 | `GET /api/quizzes/:id/export?flatten=` | Export the quiz file |
-| `POST /api/rooms` | Create a room from a quiz; returns code, host token, display URL |
-| `GET /api/rooms/:code` | Pre-join check (exists, joinable, needs password) |
+| `POST /api/rooms` | Create a host-scoped room from a quiz; returns room name and session ID |
+| `GET /api/hosts/:hostId/rooms/:roomName` | Pre-join check for a host-scoped room |
 | `GET /api/rooms` | Public room listing (phase 7) |
 | `GET /api/sessions` · `GET /api/sessions/:id` | History and results (phase 6) |
 | `GET /healthz` | Liveness and readiness |
@@ -773,7 +775,7 @@ All points are derived at close (or at resolution in buzzer and round-robin) and
 
 - A disconnected player stays in the room, flagged offline, with score and answered state intact. Reconnecting with the token rebinds the socket and sends a snapshot.
 - Duplicate tabs for the same player replace the older socket.
-- **Host disconnect:** after a short grace period the session auto-pauses. The host reclaims control with the host token. A co-host role is out of scope.
+- **Host disconnect:** after a short grace period the session auto-pauses. The host reconnects using the same host ID and room name. A co-host role is out of scope.
 - **Pause:** timers freeze; the engine stores `remainingMs` and resumes by rescheduling. Answers are rejected while paused.
 - **Kick:** marks the player `kicked`, voids nothing by default, and blocks rejoin with that token.
 
@@ -825,11 +827,11 @@ Build in this order, each with scenario tests on the fake clock:
 
 ### Phase 3 — Server core (`apps/server`)
 
-Complete: the serialized room actor, in-memory room manager/store, Fastify and Socket.IO gateway, host-token authentication, player join/rejoin, effect-to-view runner, rate limiter, timer scheduler, health endpoint, PostgreSQL schema/repository, quiz/session REST routes, and end-to-end game simulation are implemented. Hosts, quizzes, and session metadata are persisted; player history flushing is tracked for Phase 6.
+Complete: the serialized room actor, in-memory room manager/store, Fastify and Socket.IO gateway, host ID lookup, player join/rejoin, effect-to-view runner, rate limiter, timer scheduler, health endpoint, PostgreSQL schema/repository, quiz/session REST routes, and end-to-end game simulation are implemented. Host identity is a plain string and has no security checks in this project.
 
 - **Effect runner** (`effects/runEffects.ts`): turns the engine's four broadcast effects into projections (section 6.6), runs timers through the scheduler, and persists. It is the only place that knows which socket gets which view.
 - Config, logger, Fastify, Socket.IO gateway, channels (`public`, `host`, `player:{id}`).
-- `Room` actor (serial queue + engine + effect runner), `RoomManager`, room codes, scheduler, in-memory store behind `RoomStore`.
+- `Room` actor (serial queue + engine + effect runner), `RoomManager`, host/name lookup with private UUID keys, scheduler, in-memory store behind `RoomStore`.
 - Handlers for join and rejoin by token, answer, buzz, pass, hint vote, and all host commands.
 - Time sync, rate limiting, input size limits.
 - Postgres via Drizzle for hosts, quizzes, and session metadata; REST endpoints for quiz CRUD, import and export, host auth, room creation/lookup, and session history.
@@ -875,10 +877,10 @@ Complete: the serialized room actor, in-memory room manager/store, Fastify and S
 
 ### Phase 8 — Scale and operations
 
-- Redis: room-code registry, room snapshots for restore after an instance restart, and the `redis/` store implementation.
-- Room routing: consistent hashing by room code at the proxy (`infra/nginx/nginx.conf`, `hash $arg_room consistent`), so every connection for a room lands on the same instance. Socket.IO Redis adapter as a safety net (ADR-0003).
+- Redis: host/name registry, room snapshots for restore after an instance restart, and the `redis/` store implementation.
+- Room routing: consistent routing by host ID and room name, so every connection for a room lands on the same instance. Socket.IO Redis adapter as a safety net (ADR-0003).
 - Full `docker-compose.yml`: server (multiple replicas), web, Postgres, Redis, proxy; one command to start.
-- `scripts/loadtest.ts`; metrics endpoint; structured logs with room code and seq.
+- `scripts/loadtest.ts`; metrics endpoint; structured logs with host ID, room name and seq.
 
 **Exit:** `docker compose up` yields a working system; two server replicas serve different rooms; restarting a replica restores its rooms from Redis; a load test with several hundred simulated players in one room stays within agreed latency.
 
@@ -919,18 +921,18 @@ Two tests are non-negotiable because they protect the core promises:
 
 **Scaling model.** A room lives on exactly one instance, so its engine state needs no distributed locking.
 
-- The client knows the room code before connecting, so the proxy hashes on it and routes consistently.
-- Redis holds the room-code registry (uniqueness across instances), periodic room snapshots (restore after restart), and the Socket.IO adapter as a fallback for cross-instance emits.
+- The client knows the host ID and room name before connecting, so the proxy can route that pair consistently.
+- Redis holds the active host/name registry, periodic room snapshots (restore after restart), and the Socket.IO adapter as a fallback for cross-instance emits.
 - Postgres is never on the answer hot path.
 
-**Observability:** pino logs including room code, player id and `seq`; a metrics endpoint (active rooms, connected sockets, answer latency, queue depth per room).
+**Observability:** pino logs including host ID, room name, player ID and `seq`; a metrics endpoint (active rooms, connected sockets, answer latency, queue depth per room).
 
 ---
 
 ## 11. Security and limits
 
-- **Tokens:** player, host and display tokens are random, high-entropy, stored hashed, and never placed in URLs that get logged (use headers or the socket handshake where possible).
-- **Authorization:** every host command checks the host token; the server never trusts a client-claimed role.
+- **Player resume tokens:** random, high-entropy, stored hashed, and never placed in URLs that get logged.
+- **Host identity (prototype limitation):** `hostId` is a public plain string, not a credential. Anyone who knows one can access that host's quizzes and history or control its active rooms. Authentication and authorization are beyond the current project scope and must be added before treating this as a secure service.
 - **Validation:** every inbound message is parsed with Zod. Unknown fields are rejected. Imported quizzes are validated with size and count caps.
 - **Rate limiting:** per socket and per IP on join, answer and buzz.
 - **Names:** length-limited, trimmed, uniqueness enforced per room.
@@ -948,7 +950,7 @@ Two tests are non-negotiable because they protect the core promises:
 |---|---|---|
 | 1 | Tie-break rule: first *submission* or first *correct* submission | First **correct**, with wrong answers locking the player out |
 | 2 | Segment per round vs per question | Per **round** |
-| 3 | Host identity | Anonymous device token in the MVP, with export and import as backup; accounts later |
+| 3 | Host identity | User-chosen string ID for this project; no authentication or ownership checks |
 | 4 | Socket.IO vs raw `ws` | **Socket.IO**; raw `ws` is more work but shows more low-level socket handling |
 | 5 | Round-robin wrong answer | Penalty, then the question **passes** on (`onWrong: "pass"`); `"close"` ends the question instead |
 | 6 | Can a total go below zero | **Yes**, always. No floor and no setting |
@@ -960,13 +962,14 @@ Two tests are non-negotiable because they protect the core promises:
 | 12 | Kicked players | Left out of the leaderboard, the public player list and tie detection; ledger history kept; cannot rejoin the lobby |
 | 13 | Image preparation | The question opens `IMAGE_PREPARE_MS` late (`openedAt` in the future) instead of a `preparing` phase with its own timer |
 | 14 | Engine effects | A closed set; the only broadcasts are the four view projections |
+| 15 | Room names | Host-scoped `(hostId, roomName)`; server routes by a private UUID |
 
 ### Risks
 
 | Risk | Mitigation |
 |---|---|
 | Clock handling and deadline races | Server-owned clock, serial per-room queue, grace window, scenario tests on a fake clock |
-| Host disconnects mid-game | Auto-pause after a grace period; reclaim with the host token |
+| Host disconnects mid-game | Auto-pause after a grace period; reconnect with the host ID and room name |
 | Reconnection edge cases | Identity bound to token, snapshot on rejoin, duplicate-tab replacement, bot simulation tests |
 | Free-text grading disputes | Normalized match list, host judge mode, host override |
 | Schema drift as features grow | `schemaVersion`, migrations, fixtures in CI |

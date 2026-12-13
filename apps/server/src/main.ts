@@ -12,7 +12,7 @@ import {
   type ServerMessage,
 } from "@quizroom/schema";
 import { createEffectRunner } from "./effects/runEffects.js";
-import { HostAuth } from "./http/plugins/hostAuth.js";
+import { HostIdentity } from "./http/plugins/hostIdentity.js";
 import { registerQuizRoutes } from "./http/routes/quizzes.js";
 import { registerRoomRoutes } from "./http/routes/rooms.js";
 import { registerSessionRoutes } from "./http/routes/sessions.js";
@@ -98,7 +98,7 @@ export function createApplication(options: { repository?: ServerRepository } = {
   const scheduler = new SystemScheduler();
   const store = new MemoryRoomStore();
   const hub = new SocketHub(io);
-  const hostAuth = new HostAuth(repository);
+  const hostIdentity = new HostIdentity(repository);
   const resumeTokens = new ResumeTokens();
   const limiter = new RateLimiter(
     config.rateLimitMax,
@@ -113,7 +113,6 @@ export function createApplication(options: { repository?: ServerRepository } = {
   });
   const rooms = new RoomManager(store, runEffects, Date.now, Math.random, {
     onRemove: (roomCode) => io.to(publicChannel(roomCode)).to(hostChannel(roomCode)).disconnectSockets(true),
-    isRoomCodeReserved: (roomCode) => repository.hasSessionRoomCode(roomCode),
   });
   const playerSockets = new Map<string, Set<string>>();
 
@@ -121,13 +120,14 @@ export function createApplication(options: { repository?: ServerRepository } = {
   app.get("/metrics", async () => ({
     ...metrics.snapshot(rooms.list().length, io.engine.clientsCount),
   }));
-  app.post("/api/hosts", async (_request, reply) => {
-    const { hostId, token } = await hostAuth.create();
-    return reply.code(201).send({ hostId, hostToken: token });
+  app.post<{ Body: { hostId?: unknown } }>("/api/hosts", async (request, reply) => {
+    const hostId = await hostIdentity.identify(typeof request.body?.hostId === "string" ? request.body.hostId : undefined);
+    if (!hostId) return reply.code(400).send({ error: "invalid_host_id", message: "hostId must use 1–100 letters, numbers, dots, underscores, or hyphens and cannot be . or .." });
+    return reply.code(200).send({ hostId });
   });
-  registerQuizRoutes(app, repository, hostAuth);
-  registerRoomRoutes(app, rooms, repository, hostAuth);
-  registerSessionRoutes(app, repository, hostAuth);
+  registerQuizRoutes(app, repository, hostIdentity);
+  registerRoomRoutes(app, rooms, repository, hostIdentity);
+  registerSessionRoutes(app, repository, hostIdentity);
   registerAdminRoutes(app, rooms, repository, io);
 
   const metrics = {
@@ -140,13 +140,13 @@ export function createApplication(options: { repository?: ServerRepository } = {
   io.on("connection", async (socket) => {
     let state: SocketState | undefined;
     const auth = socket.handshake.auth as Record<string, unknown>;
-    const hostCode = typeof auth.roomCode === "string" ? auth.roomCode : "";
-    const hostToken = typeof auth.hostToken === "string" ? auth.hostToken : "";
+    const hostRoomName = typeof auth.roomName === "string" ? auth.roomName : "";
+    const hostIdValue = typeof auth.hostId === "string" ? auth.hostId : "";
 
-    if (hostCode && hostToken) {
-      const room = rooms.get(hostCode);
-      const hostId = await hostAuth.resolve(hostToken);
-      if (!room || !hostId || rooms.hostFor(hostCode) !== hostId) {
+    if (hostRoomName && hostIdValue) {
+      const room = rooms.getForHostAndName(hostIdValue, hostRoomName);
+      const hostId = await hostIdentity.lookup(hostIdValue);
+      if (!room || !hostId || rooms.hostFor(room.session.roomCode) !== hostId) {
         socket.disconnect(true);
         return;
       }
@@ -244,7 +244,7 @@ export function createApplication(options: { repository?: ServerRepository } = {
           code: "CONFLICT" as const,
           message: "Already joined a room",
         };
-      const room = rooms.get(message.data.roomCode);
+      const room = rooms.getForHostAndName(message.data.hostId, message.data.roomName);
       if (!room)
         return {
           ok: false as const,

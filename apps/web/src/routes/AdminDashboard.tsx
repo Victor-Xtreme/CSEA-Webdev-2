@@ -15,7 +15,7 @@ interface AdminOverview {
   activeQuizzes: { title: string; activeRoomCount: number }[];
   activeRooms: {
     sessionId: string;
-    roomCode: string;
+    roomName: string;
     quizTitle: string;
     phase: string;
     createdAt: number;
@@ -29,7 +29,7 @@ interface AdminOverview {
   }[];
   recentSessions: {
     id: string;
-    roomCode: string;
+    roomName: string;
     title: string;
     displayStatus: string;
     startedAt: string | null;
@@ -106,7 +106,7 @@ export function AdminDashboard() {
           {overview.activeRooms.length ? <div className="admin-table-wrap"><table className="admin-table">
             <thead><tr><th>Room</th><th>Quiz / question</th><th>State</th><th>Players</th><th>Since</th></tr></thead>
             <tbody>{overview.activeRooms.map((room) => <tr key={room.sessionId}>
-              <td><strong>{room.roomCode}</strong></td>
+              <td><strong>{room.roomName}</strong></td>
               <td>
                 <strong>{room.quizTitle}</strong>
                 <small>{room.roundTitle ? `${room.roundTitle}${room.questionIndex ? ` · Q${room.questionIndex}/${room.questionCount}` : ""}` : "Waiting for game"}{room.questionPrompt ? ` · ${room.questionPrompt}` : ""}</small>
@@ -123,7 +123,7 @@ export function AdminDashboard() {
           {overview.recentSessions.length ? <div className="admin-table-wrap"><table className="admin-table">
             <thead><tr><th>Room</th><th>Quiz</th><th>Status</th><th>Started</th><th>Ended</th></tr></thead>
             <tbody>{overview.recentSessions.map((session) => <tr key={session.id}>
-              <td>{session.roomCode}</td>
+              <td>{session.roomName}</td>
               <td>{session.title}</td>
               <td><span className={`admin-status admin-status-${session.displayStatus}`}>{session.displayStatus}</span></td>
               <td>{session.startedAt ? new Date(session.startedAt).toLocaleString() : "—"}</td>

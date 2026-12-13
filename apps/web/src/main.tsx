@@ -28,14 +28,14 @@ function App() {
       <main className={projectorMode ? "app-main app-main-display" : "app-main"}>
         <Routes>
           <Route path="/" element={<Landing />} />
-          <Route path="/host/:code" element={<HostRoom />} />
+          <Route path="/host/:hostId/:roomName" element={<HostRoom />} />
           <Route path="/host/*" element={<HostDashboard />} />
           <Route path="/history" element={<HostHistory />} />
           <Route path="/history/:id" element={<HostHistory />} />
           <Route path="/play" element={<JoinRoom />} />
-          <Route path="/play/:code" element={<PlayerRoom />} />
-          <Route path="/display/:code" element={<DisplayRoom />} />
-          <Route path="/watch/:code" element={<SpectatorRoom />} />
+          <Route path="/play/:hostId/:roomName" element={<PlayerRoom />} />
+          <Route path="/display/:hostId/:roomName" element={<DisplayRoom />} />
+          <Route path="/watch/:hostId/:roomName" element={<SpectatorRoom />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="*" element={<Landing />} />
         </Routes>

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { validateQuiz, type Quiz } from "@quizroom/schema";
-import { ApiError, hostApi, type QuizRecord, type QuizSummary } from "../net/api.js";
-import { loadHostToken, saveHostToken } from "../net/reconnect.js";
+import { hostApi, type QuizRecord, type QuizSummary } from "../net/api.js";
+import { loadHostId, saveHostId } from "../net/reconnect.js";
 import { QuizBuilder } from "./QuizBuilder.js";
 
 export function starterQuiz(): Quiz {
@@ -81,46 +81,33 @@ function download(name: string, content: string) {
 
 export function HostDashboard() {
   const navigate = useNavigate();
-  const [token, setToken] = useState<string>();
+  const [hostId, setHostId] = useState<string>();
+  const [hostIdInput, setHostIdInput] = useState("");
+  const [roomName, setRoomName] = useState("");
   const [quizzes, setQuizzes] = useState<QuizSummary[]>([]);
   const [selected, setSelected] = useState<QuizRecord>();
   const [draft, setDraft] = useState(() => JSON.stringify(starterQuiz(), null, 2));
-  const [status, setStatus] = useState("Loading your quiz library…");
+  const [status, setStatus] = useState(() => loadHostId() ? "Loading your quiz library…" : "Choose a host ID to load or create your quiz library.");
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => parseQuizDraft(draft), [draft]);
 
-  async function reload(hostToken: string) {
-    setQuizzes(await hostApi.listQuizzes(hostToken));
+  async function reload(id: string) {
+    setQuizzes(await hostApi.listQuizzes(id));
   }
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        let hostToken = loadHostToken();
-        if (!hostToken) {
-          const created = await hostApi.createHost();
-          hostToken = created.hostToken;
-          saveHostToken(hostToken);
-        }
-        try {
-          const rows = await hostApi.listQuizzes(hostToken);
-          if (!cancelled) {
-            setToken(hostToken);
-            setQuizzes(rows);
-            setStatus("");
-          }
-        } catch (error) {
-          if (!(error instanceof ApiError) || error.status !== 401) throw error;
-          const created = await hostApi.createHost();
-          hostToken = created.hostToken;
-          saveHostToken(hostToken);
-          const rows = await hostApi.listQuizzes(hostToken);
-          if (!cancelled) {
-            setToken(hostToken);
-            setQuizzes(rows);
-            setStatus("");
-          }
+        const savedHostId = loadHostId();
+        if (!savedHostId) return;
+        await hostApi.createHost(savedHostId);
+        const rows = await hostApi.listQuizzes(savedHostId);
+        if (!cancelled) {
+          setHostId(savedHostId);
+          setHostIdInput(savedHostId);
+          setQuizzes(rows);
+          setStatus("");
         }
       } catch (error) {
         if (!cancelled) setStatus(error instanceof Error ? error.message : "Could not load your quiz library");
@@ -129,6 +116,25 @@ export function HostDashboard() {
     return () => { cancelled = true; };
   }, []);
 
+  async function chooseHostId(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id = hostIdInput.trim();
+    if (!id || id === "." || id === ".." || id.length > 100 || !/^[A-Za-z0-9._-]+$/.test(id)) {
+      setStatus("Use 1–100 letters, numbers, dots, underscores, or hyphens for the host ID (not just dots).");
+      return;
+    }
+    setBusy(true);
+    try {
+      await hostApi.createHost(id);
+      saveHostId(id);
+      setHostId(id);
+      setQuizzes(await hostApi.listQuizzes(id));
+      setStatus("");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not open that host ID");
+    } finally { setBusy(false); }
+  }
+
   function startNew() {
     setSelected(undefined);
     setDraft(JSON.stringify(starterQuiz(), null, 2));
@@ -136,10 +142,10 @@ export function HostDashboard() {
   }
 
   async function editQuiz(id: string) {
-    if (!token) return;
+    if (!hostId) return;
     setBusy(true);
     try {
-      const record = await hostApi.getQuiz(token, id);
+      const record = await hostApi.getQuiz(hostId, id);
       setSelected(record);
       setDraft(JSON.stringify(record.definition, null, 2));
       setStatus(`Editing “${record.title}”`);
@@ -149,15 +155,15 @@ export function HostDashboard() {
   }
 
   async function saveQuiz() {
-    if (!token || !parsed.valid || !parsed.quiz) return;
+    if (!hostId || !parsed.valid || !parsed.quiz) return;
     setBusy(true);
     try {
       const record = selected
-        ? await hostApi.updateQuiz(token, selected.id, parsed.quiz)
-        : await hostApi.createQuiz(token, parsed.quiz);
+        ? await hostApi.updateQuiz(hostId, selected.id, parsed.quiz)
+        : await hostApi.createQuiz(hostId, parsed.quiz);
       setSelected(record);
       setDraft(JSON.stringify(record.definition, null, 2));
-      await reload(token);
+      await reload(hostId);
       setStatus("Quiz saved");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not save quiz");
@@ -165,13 +171,13 @@ export function HostDashboard() {
   }
 
   async function importFile(file?: File) {
-    if (!token || !file) return;
+    if (!hostId || !file) return;
     setBusy(true);
     try {
-      const record = await hostApi.importQuiz(token, await file.text());
+      const record = await hostApi.importQuiz(hostId, await file.text());
       setSelected(record);
       setDraft(JSON.stringify(record.definition, null, 2));
-      await reload(token);
+      await reload(hostId);
       setStatus(`Imported “${record.title}”`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not import quiz");
@@ -179,20 +185,20 @@ export function HostDashboard() {
   }
 
   async function exportCurrent(flatten = false) {
-    if (!token || !selected) return;
+    if (!hostId || !selected) return;
     try {
-      download(`${selected.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`, await hostApi.exportQuiz(token, selected.id, flatten));
+      download(`${selected.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`, await hostApi.exportQuiz(hostId, selected.id, flatten));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not export quiz");
     }
   }
 
   async function deleteCurrent() {
-    if (!token || !selected || !window.confirm(`Delete “${selected.title}”?`)) return;
+    if (!hostId || !selected || !window.confirm(`Delete “${selected.title}”?`)) return;
     setBusy(true);
     try {
-      await hostApi.deleteQuiz(token, selected.id);
-      await reload(token);
+      await hostApi.deleteQuiz(hostId, selected.id);
+      await reload(hostId);
       startNew();
       setStatus("Quiz deleted");
     } catch (error) {
@@ -201,20 +207,32 @@ export function HostDashboard() {
   }
 
   async function launchRoom() {
-    if (!token || !selected) return;
+    if (!hostId || !selected || !roomName.trim()) return;
     setBusy(true);
     try {
-      const room = await hostApi.createRoom(token, selected.id);
-      navigate(`/host/${room.roomCode}`);
+      const room = await hostApi.createRoom(hostId, selected.id, roomName.trim());
+      navigate(`/host/${encodeURIComponent(hostId)}/${encodeURIComponent(room.roomName)}`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not create room");
     } finally { setBusy(false); }
   }
 
+  if (!hostId) return <section className="page-shell host-identity-page">
+    <p className="eyebrow">HOST STUDIO</p>
+    <h1>Choose your host ID.</h1>
+    <p className="lede">Use the same ID to open your saved quizzes on this device or another one.</p>
+    <form className="join-form panel" onSubmit={(event) => void chooseHostId(event)}>
+      <label>Host ID<input autoFocus autoComplete="username" maxLength={100} value={hostIdInput} onChange={(event) => setHostIdInput(event.currentTarget.value)} placeholder="for example, alex-quizzes" /></label>
+      {status && <p role="status" className="muted">{status}</p>}
+      <button className="button button-primary" disabled={busy || !hostIdInput.trim()} type="submit">Continue</button>
+    </form>
+    <p className="muted">Use the same spelling to return to your quizzes. Host IDs are case-sensitive.</p>
+  </section>;
+
   return (
     <section className="page-shell">
       <div className="page-heading">
-        <div><p className="eyebrow">HOST STUDIO</p><h1>Your quizzes</h1><p className="lede">Shape a quiz, then open a live room for everyone to join.</p></div>
+        <div><p className="eyebrow">HOST STUDIO</p><h1>Your quizzes</h1><p className="lede">Shape a quiz, then open a live room for everyone to join.</p><p className="muted">Host ID: {hostId}</p></div>
         <div className="heading-actions">
           <Link className="button button-secondary" to="/history">Quiz history</Link>
           <label className="button button-secondary file-button">Import quiz file<input aria-label="Import quiz file" type="file" accept="application/json,.json" onChange={(event) => void importFile(event.currentTarget.files?.[0])} /></label>
@@ -248,7 +266,8 @@ export function HostDashboard() {
             {selected && <>
               <button className="button button-secondary" disabled={busy} onClick={() => void exportCurrent()}>Export</button>
               <button className="button button-secondary" disabled={busy} onClick={() => void exportCurrent(true)}>Export flattened</button>
-              <button className="button button-secondary" disabled={busy} onClick={() => void launchRoom()}>Create room</button>
+              <label className="room-name-field">Room name<input maxLength={64} value={roomName} onChange={(event) => setRoomName(event.currentTarget.value)} placeholder="final-round" /></label>
+              <button className="button button-secondary" disabled={busy || !roomName.trim()} onClick={() => void launchRoom()}>Create room</button>
             </>}
           </div>
           <p className="editor-help">Set up questions and rounds here. Advanced question settings include hints, timing, scoring, and hint voting. The server checks the quiz before saving.</p>

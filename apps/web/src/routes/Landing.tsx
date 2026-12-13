@@ -4,7 +4,7 @@ export function Landing({ mode = "home" }: { mode?: "home" | "host" | "play" | "
   const title = mode === "host" ? "Bring your quiz to life." : mode === "play" ? "Your next answer is one tap away." : "Ready to join the game?";
   const description = mode === "display"
     ? "The room display will appear here when the live client is connected."
-    : mode === "home" ? "Enter a room code to play with everyone, or host a quiz of your own."
+    : mode === "home" ? "Join with a host ID and room name, or host a quiz of your own."
       : "Host a live quiz, join from your phone, and follow every score as it happens.";
 
   return (
@@ -16,7 +16,7 @@ export function Landing({ mode = "home" }: { mode?: "home" | "host" | "play" | "
         <Link className="button button-primary" to="/play">Join a game</Link>
         <Link className="button button-secondary" to="/host">Host a game</Link>
       </div>
-      <div className="landing-note"><span className="live-dot" /> Players can join with a room code from their host.</div>
+      <div className="landing-note"><span className="live-dot" /> Players join with their host’s ID and room name.</div>
     </section>
   );
 }

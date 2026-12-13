@@ -22,6 +22,8 @@ function session(overrides: Partial<Session> = {}): Session {
   return {
     id: "s1",
     roomCode: "ABC234",
+    hostId: "test-host",
+    roomName: "test-room",
     phase: "lobby",
     quiz: exampleQuiz(),
     players: {},

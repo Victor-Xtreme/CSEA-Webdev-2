@@ -24,7 +24,7 @@ function quizFor(policy: "immediate" | "endOfRound" | "endOfQuiz" | "never") {
 
 function makeSession(policy: "immediate" | "endOfRound" | "endOfQuiz" | "never"): Session {
   let session: Session = {
-    id: "session-1", roomCode: "ABC234", phase: "lobby", quiz: quizFor(policy), players: {},
+    id: "session-1", roomCode: "ABC234", hostId: "test-host", roomName: "test-room", phase: "lobby", quiz: quizFor(policy), players: {},
     currentRoundIndex: -1, currentQuestionIndex: -1, questionRun: null, ledger: [],
     createdAt: 0, startedAt: null, finishedAt: null, revision: 0,
   };
@@ -100,7 +100,7 @@ describe("buzzer grading when the host ends the quiz", () => {
       }],
     });
     let session: Session = {
-      id: "session-1", roomCode: "ABC234", phase: "lobby", quiz, players: {},
+      id: "session-1", roomCode: "ABC234", hostId: "test-host", roomName: "test-room", phase: "lobby", quiz, players: {},
       currentRoundIndex: -1, currentQuestionIndex: -1, questionRun: null, ledger: [],
       createdAt: 0, startedAt: null, finishedAt: null, revision: 0,
     };
@@ -131,7 +131,7 @@ describe("buzzer grading when the host ends the quiz", () => {
       }],
     });
     let session: Session = {
-      id: "session-1", roomCode: "ABC234", phase: "lobby", quiz, players: {},
+    id: "session-1", roomCode: "ABC234", hostId: "test-host", roomName: "test-room", phase: "lobby", quiz, players: {},
       currentRoundIndex: -1, currentQuestionIndex: -1, questionRun: null, ledger: [],
       createdAt: 0, startedAt: null, finishedAt: null, revision: 0,
     };

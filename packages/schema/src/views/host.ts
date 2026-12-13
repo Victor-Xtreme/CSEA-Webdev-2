@@ -42,6 +42,7 @@ export const HostViewSchema = z
       result: z.enum(["correct", "incorrect", "pending"]),
       elapsedMs: z.number(),
       submittedAt: z.number(),
+      passDepth: z.number().int().nonnegative().optional(),
       points: z.number().optional(),
     }).strict()),
     questionRun: z
@@ -80,6 +81,7 @@ export const HostViewSchema = z
               ]),
               result: z.enum(["correct", "incorrect", "pending"]),
               elapsedMs: z.number(),
+              passDepth: z.number().int().nonnegative().optional(),
               points: z.number().optional(),
             })
             .strict(),

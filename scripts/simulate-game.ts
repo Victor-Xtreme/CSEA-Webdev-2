@@ -177,27 +177,27 @@ async function waitUntil(predicate: () => boolean, message: string) {
   }
 }
 
-async function createRoom(baseUrl: string, title: string, answer: boolean) {
+async function createRoom(baseUrl: string, hostId: string, roomName: string, title: string, answer: boolean) {
   const response = await fetch(`${baseUrl}/api/rooms`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(quiz(title, answer)),
+    headers: { "content-type": "application/json", "x-host-id": hostId },
+    body: JSON.stringify({ quiz: quiz(title, answer), roomName }),
   });
   if (!response.ok) throw new Error(`Could not create ${title}: ${response.status}`);
-  return response.json() as Promise<{ roomCode: string; sessionId: string; hostToken: string }>;
+  return response.json() as Promise<{ hostId: string; roomName: string; sessionId: string }>;
 }
 
-async function createHostClient(url: string, roomCode: string, hostToken: string) {
+async function createHostClient(url: string, hostId: string, roomName: string) {
   const client = new SimulationClient(url);
-  await client.connect({ roomCode, hostToken });
+  await client.connect({ hostId, roomName });
   await client.waitFor((message) => message.type === "room.joined" && message.data.role === "host");
   return client;
 }
 
-async function joinPlayer(client: SimulationClient, roomCode: string, displayName: string) {
+async function joinPlayer(client: SimulationClient, hostId: string, roomName: string, displayName: string) {
   const ack = await client.message({
     type: "room.join",
-    data: { roomCode, displayName, role: "player" },
+    data: { hostId, roomName, displayName, role: "player" },
   });
   const joined = ack.serverMessage?.data;
   if (!joined || typeof joined.playerId !== "string" || typeof joined.resumeToken !== "string")
@@ -229,29 +229,29 @@ export async function runSimulation(botCount = 50): Promise<SimulationSummary> {
     const baseUrl = `http://127.0.0.1:${address.port}`;
     const socketUrl = `ws://127.0.0.1:${address.port}/socket.io/?EIO=4&transport=websocket`;
 
-    const primary = await createRoom(baseUrl, "Primary simulation", true);
-    const secondary = await createRoom(baseUrl, "Concurrent simulation", false);
-    const primaryHost = await createHostClient(socketUrl, primary.roomCode, primary.hostToken);
-    const secondaryHost = await createHostClient(socketUrl, secondary.roomCode, secondary.hostToken);
+    const primary = await createRoom(baseUrl, "simulation-host-primary", "primary", "Primary simulation", true);
+    const secondary = await createRoom(baseUrl, "simulation-host-secondary", "secondary", "Concurrent simulation", false);
+    const primaryHost = await createHostClient(socketUrl, primary.hostId, primary.roomName);
+    const secondaryHost = await createHostClient(socketUrl, secondary.hostId, secondary.roomName);
     clients.push(primaryHost, secondaryHost);
 
     const primaryBots = await Promise.all(Array.from({ length: botCount }, async (_, index) => {
       const client = new SimulationClient(socketUrl);
       await client.connect();
-      const identity = await joinPlayer(client, primary.roomCode, `Bot ${index + 1}`);
+      const identity = await joinPlayer(client, primary.hostId, primary.roomName, `Bot ${index + 1}`);
       clients.push(client);
       return { client, ...identity };
     }));
     const secondaryBots = await Promise.all([1, 2].map(async (index) => {
       const client = new SimulationClient(socketUrl);
       await client.connect();
-      await joinPlayer(client, secondary.roomCode, `Other ${index}`);
+      await joinPlayer(client, secondary.hostId, secondary.roomName, `Other ${index}`);
       clients.push(client);
       return client;
     }));
 
-    const primaryRoom = server.rooms.get(primary.roomCode);
-    const secondaryRoom = server.rooms.get(secondary.roomCode);
+    const primaryRoom = server.rooms.getForHostAndName(primary.hostId, primary.roomName);
+    const secondaryRoom = server.rooms.getForHostAndName(secondary.hostId, secondary.roomName);
     if (!primaryRoom || !secondaryRoom) throw new Error("Created rooms are missing from the manager");
     if (Object.keys(primaryRoom.session.players).length !== botCount)
       throw new Error(`Expected ${botCount} primary players`);

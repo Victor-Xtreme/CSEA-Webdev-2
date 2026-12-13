@@ -6,25 +6,24 @@ import { createRoomConnection } from "../net/socket.js";
 import { useRoomStore } from "../net/store.js";
 import { AnswerRevealHistory } from "./AnswerRevealHistory.js";
 
-export function roomJoinUrl(origin: string, roomCode: string) {
-  return `${origin.replace(/\/$/, "")}/play/${roomCode.toUpperCase()}`;
+export function roomJoinUrl(origin: string, hostId: string, roomName: string) {
+  return `${origin.replace(/\/$/, "")}/play/${encodeURIComponent(hostId)}/${encodeURIComponent(roomName)}`;
 }
 
 export function DisplayRoom() {
-  const { code = "" } = useParams();
-  const roomCode = code.toUpperCase();
+  const { hostId = "", roomName = "" } = useParams();
   const publicView = useRoomStore((state) => state.publicView);
   const clockOffsetMs = useRoomStore((state) => state.clockOffsetMs);
   const [qrCode, setQrCode] = useState("");
   const [now, setNow] = useState(Date.now());
-  const joinUrl = roomJoinUrl(window.location.origin, roomCode);
+  const joinUrl = roomJoinUrl(window.location.origin, hostId, roomName);
   const question = publicView?.question;
   const currentReveal = question && publicView?.revealedAnswers.find((reveal) => reveal.questionId === question.content.questionId);
 
   useEffect(() => {
-    const connection = createRoomConnection({ roomCode, role: "display", displayName: "Projector" });
+    const connection = createRoomConnection({ hostId, roomName, role: "display", displayName: "Projector" });
     return () => connection.disconnect();
-  }, [roomCode]);
+  }, [hostId, roomName]);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,11 +46,11 @@ export function DisplayRoom() {
 
   return (
     <div className="projector-screen">
-      <header className="projector-header"><span>QUIZROOM</span><span>ROOM {roomCode}</span></header>
+      <header className="projector-header"><span>QUIZROOM</span><span>ROOM {roomName}</span></header>
       {!publicView ? <section className="projector-center"><div className="projector-spinner" /><h1>Connecting to the room…</h1></section> : <>
         {publicView.phase === "lobby" && <section className="projector-lobby">
-          <div><p className="projector-kicker">JOIN THE GAME</p><h1>Scan to play</h1><p className="projector-code">{roomCode}</p><p className="projector-url">{joinUrl}</p><p className="projector-count">{publicView.players.length} player{publicView.players.length === 1 ? "" : "s"} joined</p></div>
-          {qrCode && <img className="projector-qr" src={qrCode} alt={`QR code to join room ${roomCode}`} />}
+          <div><p className="projector-kicker">JOIN THE GAME</p><h1>Scan to play</h1><p className="projector-code">{roomName}</p><p className="projector-host-id">Host ID: {hostId}</p><p className="projector-url">{joinUrl}</p><p className="projector-count">{publicView.players.length} player{publicView.players.length === 1 ? "" : "s"} joined</p></div>
+          {qrCode && <img className="projector-qr" src={qrCode} alt={`QR code to join room ${roomName}`} />}
         </section>}
         {publicView.phase === "running" && question && <section className="projector-game">
           <div className="projector-game-meta"><span>{publicView.round?.title}</span><span>QUESTION {question.index} / {question.total}</span>{question.tiebreak && <strong>TIE-BREAK</strong>}</div>

@@ -1,18 +1,17 @@
-# ADR-0004: Anonymous host identity for now
+# ADR-0004: Host IDs for the project prototype
 
 Status: accepted
 
 ## Context
 
-Hosts need to keep quizzes between visits, but accounts (sign-up, passwords or OAuth, recovery) are a large feature unrelated to the game.
+Hosts need quizzes and history to remain associated across visits. Full accounts (sign-up, passwords, recovery) are outside this project's current scope.
 
 ## Decision
 
-A host is an anonymous identity created on first use: `POST /api/hosts` returns a random token, stored hashed on the server and kept by the browser. Quizzes belong to that host. JSON export and import are the portability and backup path: moving to another browser or device means exporting and importing.
+Hosts choose a plain string `hostId`. The server stores quizzes, rooms, and history against it. The browser remembers the chosen ID, and a host can enter the same ID on another device.
 
 ## Consequences
 
-- No sign-up friction, and nothing personal is stored.
-- Clearing browser storage loses access to saved quizzes unless they were exported. The UI must say so.
-- A leaked token is full access to that host's quizzes, so tokens are high-entropy and never put in URLs that get logged.
-- Accounts can be added later by attaching an account to an existing host identity.
+- The ID is an identifier, not a credential. Anyone who knows it can access and change the host's quizzes, sessions, and active rooms.
+- Authentication and authorization checks are intentionally outside the current project scope; the README calls out this limitation in an expandable note.
+- Accounts and proper ownership checks can be added later while retaining existing host IDs.

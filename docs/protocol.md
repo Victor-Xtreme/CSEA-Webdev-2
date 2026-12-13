@@ -10,14 +10,14 @@ Every player message about the active question carries its `questionId`. A stale
 
 | Type | Data | Purpose |
 |---|---|---|
-| `room.join` | `roomCode`, `displayName`, `role`, optional `resumeToken` | Join as player, spectator, or display |
+| `room.join` | `hostId`, `roomName`, `displayName`, `role`, optional `resumeToken` | Join as player, spectator, or display |
 | `room.resume` | `resumeToken` | Rebind a reconnecting player identity |
 | `player.answer` | `questionId`, `answer` | Submit text, numeric, boolean, or option ID(s) |
 | `player.buzz` | `questionId` | Enter the buzzer queue |
 | `player.hintVote` | `questionId`, `hintIndex` | Vote to reveal the next hint |
 | `player.pass` | `questionId`, optional `targetPlayerId` | Pass a round-robin turn to a chosen or random player |
 | `player.cancelTurn` | `questionId` | Cancel the question when the round allows it |
-| `host.createRoom` | `quiz`, optional `roomCode` | Validate and create a room |
+| `host.createRoom` | Legacy message; rejected | Create rooms through `POST /api/rooms`, using the `x-host-id` header and a `roomName` |
 | `host.command` | `command`, optional `questionId`, `expectedRevision` | Start, advance, pause, resume, end, or cancel the current question |
 | `host.kickPlayer` | `playerId`, optional `reason` | Remove a player |
 | `host.judgeAnswer` | `playerId`, `correct`, optional `questionId`, `expectedRevision` | Resolve or correct an answer verdict |
@@ -25,7 +25,7 @@ Every player message about the active question carries its `questionId`. A stale
 | `host.revealHint` | optional `questionId`, `hintIndex`, `expectedRevision` | Reveal a hint without waiting for a vote |
 | `host.resolveTiebreak` | optional `winnerPlayerId`, `expectedRevision` | Resolve a tie-break nobody won |
 
-The server derives role and player identity from the authenticated connection or resume token. A client-supplied `playerId` is never authoritative for player actions. Host actions that name a player authorize that action against the host connection. Host `questionId` is optional; when supplied and stale, the command is dropped and logged. `expectedRevision` enables conflict detection.
+The server derives role and player identity from the connection or resume token. A client-supplied `playerId` is never authoritative for player actions. Host identity is currently a plain `hostId` string with no ownership check; anyone who knows it can act as that host. This is a project-scope limitation, not an authentication design. Host `questionId` is optional; when supplied and stale, the command is dropped and logged. `expectedRevision` enables conflict detection.
 
 ## Server to client
 

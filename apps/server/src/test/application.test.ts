@@ -25,22 +25,26 @@ describe("HTTP application", () => {
     const response = await server.app.inject({
       method: "POST",
       url: "/api/rooms",
-      payload: { schemaVersion: 1, title: "Missing rounds", rounds: [] },
+      headers: { "x-host-id": "invalid-quiz-test" },
+      payload: { roomName: "invalid", quiz: { schemaVersion: 1, title: "Missing rounds", rounds: [] } },
     });
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ error: "invalid_quiz" });
   });
 
-  it("creates a room and returns a host token", async () => {
+  it("creates a host-scoped room from a host ID and room name", async () => {
     server = createApplication();
     const response = await server.app.inject({
       method: "POST",
       url: "/api/rooms",
+      headers: { "x-host-id": "induction-host" },
       payload: {
-        schemaVersion: 1,
-        title: "Test quiz",
-        rounds: [
+        roomName: "test-room",
+        quiz: {
+          schemaVersion: 1,
+          title: "Test quiz",
+          rounds: [
           {
             id: "round-1",
             title: "Round one",
@@ -54,18 +58,14 @@ describe("HTTP application", () => {
               },
             ],
           },
-        ],
+          ],
+        },
       },
     });
-    const body = response.json() as {
-      roomCode: string;
-      sessionId: string;
-      hostToken: string;
-    };
+    const body = response.json() as { hostId: string; roomName: string; sessionId: string };
 
     expect(response.statusCode).toBe(201);
-    expect(body.roomCode).toMatch(/^[A-Z2-9]{6}$/);
-    expect(body.hostToken).toHaveLength(43);
-    expect(server.rooms.get(body.roomCode)?.session.id).toBe(body.sessionId);
+    expect(body).toMatchObject({ hostId: "induction-host", roomName: "test-room" });
+    expect(server.rooms.getForHostAndName(body.hostId, body.roomName)?.session.id).toBe(body.sessionId);
   });
 });

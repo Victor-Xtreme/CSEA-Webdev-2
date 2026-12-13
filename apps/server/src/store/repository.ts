@@ -17,6 +17,7 @@ export interface SessionRecord {
   quizId: string | null;
   hostId: string;
   roomCode: string;
+  roomName: string;
   quizSnapshot: ResolvedQuiz;
   status: string;
   startedAt: Date | null;
@@ -40,7 +41,7 @@ export interface SessionHistoryRecord extends SessionRecord {
 
 export interface AdminSessionSummary {
   id: string;
-  roomCode: string;
+  roomName: string;
   title: string;
   status: string;
   startedAt: Date | null;
@@ -56,15 +57,14 @@ export interface AdminRepositorySummary {
 }
 
 export interface ServerRepository {
-  createHost(id: string, tokenHash: string): Promise<void>;
-  findHostByTokenHash(tokenHash: string): Promise<string | undefined>;
+  createHost(id: string): Promise<void>;
+  findHostById(id: string): Promise<string | undefined>;
   createQuiz(hostId: string, definition: Quiz): Promise<QuizRecord>;
   listQuizzes(hostId: string): Promise<QuizRecord[]>;
   getQuiz(hostId: string, quizId: string): Promise<QuizRecord | undefined>;
   updateQuiz(hostId: string, quizId: string, definition: Quiz): Promise<QuizRecord | undefined>;
   deleteQuiz(hostId: string, quizId: string): Promise<boolean>;
   createSession(record: SessionRecord): Promise<void>;
-  hasSessionRoomCode(roomCode: string): Promise<boolean>;
   persistSessionState(session: Session): Promise<void>;
   updateSessionMetadata(sessionId: string, metadata: Pick<SessionRecord, "status" | "startedAt" | "endedAt">): Promise<void>;
   listSessions(hostId: string): Promise<SessionRecord[]>;
@@ -75,17 +75,17 @@ export interface ServerRepository {
 }
 
 export class MemoryServerRepository implements ServerRepository {
-  readonly hosts = new Map<string, string>();
+  readonly hosts = new Set<string>();
   readonly quizzes = new Map<string, QuizRecord>();
   readonly sessions = new Map<string, SessionRecord>();
   readonly sessionHistory = new Map<string, SessionHistoryRecord>();
 
-  async createHost(id: string, tokenHash: string) {
-    this.hosts.set(tokenHash, id);
+  async createHost(id: string) {
+    this.hosts.add(id);
   }
 
-  async findHostByTokenHash(tokenHash: string) {
-    return this.hosts.get(tokenHash);
+  async findHostById(id: string) {
+    return this.hosts.has(id) ? id : undefined;
   }
 
   async createQuiz(hostId: string, definition: Quiz) {
@@ -123,10 +123,6 @@ export class MemoryServerRepository implements ServerRepository {
 
   async createSession(record: SessionRecord) {
     this.sessions.set(record.id, structuredClone(record));
-  }
-
-  async hasSessionRoomCode(roomCode: string) {
-    return [...this.sessions.values()].some((session) => session.roomCode === roomCode);
   }
 
   async persistSessionState(session: Session) {
@@ -189,7 +185,7 @@ export class MemoryServerRepository implements ServerRepository {
       sessionCount: this.sessions.size,
       recentSessions: sessions.map((session) => ({
         id: session.id,
-        roomCode: session.roomCode,
+        roomName: session.roomName,
         title: session.quizSnapshot.title,
         status: session.status,
         startedAt: session.startedAt,

@@ -4,6 +4,8 @@ export function testSession(overrides: Partial<Session> = {}): Session {
   return {
     id: "session-1",
     roomCode: "ABC234",
+    hostId: "test-host",
+    roomName: "test-room",
     phase: "lobby",
     quiz: resolveQuiz({
       schemaVersion: 1,

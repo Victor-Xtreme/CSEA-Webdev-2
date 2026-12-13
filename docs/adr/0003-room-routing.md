@@ -8,7 +8,7 @@ Scaling horizontally must not mean distributing one room's state across instance
 
 ## Decision
 
-A room lives on exactly one instance. The client knows the room code before it connects, so the proxy routes by consistent hash of the room code (`hash $arg_room consistent` in nginx). Redis holds the room-code registry (uniqueness across instances) and periodic room snapshots so a restarted instance can restore its rooms. The Socket.IO Redis adapter is a fallback for cross-instance emits.
+A room lives on exactly one instance. Clients identify it by the host ID and room name before connecting. A future proxy/router should route that pair consistently; the server's private UUID room key must not be required from clients. Redis holds the host/name registry (uniqueness across instances while active) and periodic room snapshots so a restarted instance can restore its rooms. The Socket.IO Redis adapter is a fallback for cross-instance emits.
 
 ## Consequences
 

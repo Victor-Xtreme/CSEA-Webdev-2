@@ -20,7 +20,7 @@ const exampleQuiz = () => resolveQuiz(importQuiz(JSON.stringify(fixture)));
 
 function session(overrides: Partial<Session> = {}): Session {
   return {
-    id: "s1", roomCode: "ABC234", phase: "lobby", quiz: exampleQuiz(), players: {},
+    id: "s1", roomCode: "ABC234", hostId: "test-host", roomName: "test-room", phase: "lobby", quiz: exampleQuiz(), players: {},
     currentRoundIndex: -1, currentQuestionIndex: -1, questionRun: null, ledger: [],
     createdAt: 0, startedAt: null, finishedAt: null, revision: 0,
     tieBreakEligiblePlayerIds: null, pauseStartedAt: null, ...overrides,

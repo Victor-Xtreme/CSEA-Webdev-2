@@ -103,6 +103,55 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
             </select></label>
             <button className="text-button danger" disabled={quiz.rounds.length <= 1} onClick={() => onChange({ ...quiz, rounds: quiz.rounds.filter((_, index) => index !== roundIndex) })}>Remove round</button>
           </div>
+          <details className="question-advanced round-defaults">
+            <summary>Round defaults (override quiz defaults)</summary>
+            <div className="advanced-settings">
+              <label>Question timer in this round (seconds; blank uses the quiz default)
+                <input type="number" min={1} max={3600} value={round.defaults?.timeLimitSec ?? ""} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, timeLimitSec: value === "" ? undefined : Number(value) } }));
+                }} />
+              </label>
+              <label>Correct answer points (blank uses the quiz default)
+                <input type="number" value={round.defaults?.scoring?.correct ?? ""} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, scoring: { ...current.defaults?.scoring, correct: value === "" ? undefined : Number(value) } } }));
+                }} />
+              </label>
+              <label>Incorrect answer points (blank uses the quiz default)
+                <input type="number" value={round.defaults?.scoring?.incorrect ?? ""} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, scoring: { ...current.defaults?.scoring, incorrect: value === "" ? undefined : Number(value) } } }));
+                }} />
+              </label>
+              <label>No answer points (blank uses the quiz default)
+                <input type="number" value={round.defaults?.scoring?.noAnswer ?? ""} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, scoring: { ...current.defaults?.scoring, noAnswer: value === "" ? undefined : Number(value) } } }));
+                }} />
+              </label>
+              <label>Votes needed as a share of players (blank uses the quiz default)
+                <input type="number" min={0.01} max={1} step={0.01} value={round.defaults?.hintVoting?.ratio ?? ""} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, hintVoting: { ...current.defaults?.hintVoting, ratio: value === "" ? undefined : Number(value) } } }));
+                }} />
+              </label>
+              <label>Minimum hint votes (blank uses the quiz default)
+                <input type="number" min={1} step={1} value={round.defaults?.hintVoting?.minVotes ?? ""} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, hintVoting: { ...current.defaults?.hintVoting, minVotes: value === "" ? undefined : Number(value) } } }));
+                }} />
+              </label>
+              <label>Shuffle multiple-choice options
+                <select value={round.defaults?.shuffleOptions === undefined ? "inherit" : String(round.defaults.shuffleOptions)} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, shuffleOptions: value === "inherit" ? undefined : value === "true" } }));
+                }}>
+                  <option value="inherit">Use quiz default</option><option value="true">Shuffle</option><option value="false">Keep authored order</option>
+                </select>
+              </label>
+            </div>
+          </details>
           {round.segment === "buzzer" && <div className="segment-settings">
             <label>Answer window (seconds)<input type="number" min={1} max={3600} value={round.buzz.answerWindowSec} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, buzz: { ...current.buzz, answerWindowSec: numberDraft(event.currentTarget.value) } } : current)} /></label>
             <label className="inline-check"><input type="checkbox" checked={round.buzz.lockoutAfterWrong} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "buzzer" ? { ...current, buzz: { ...current.buzz, lockoutAfterWrong: event.currentTarget.checked } } : current)} /> Lock out after a wrong answer</label>

@@ -7,9 +7,8 @@ import { useRoomStore } from "../net/store.js";
 import { AnswerRevealHistory } from "./AnswerRevealHistory.js";
 
 export function PlayerRoom() {
-  const { code = "" } = useParams();
+  const { hostId = "", roomName = "" } = useParams();
   const [searchParams] = useSearchParams();
-  const roomCode = code.toUpperCase();
   const [connection, setConnection] = useState<RoomConnection>();
   const publicView = useRoomStore((state) => state.publicView);
   const privateView = useRoomStore((state) => state.privateView);
@@ -32,11 +31,11 @@ export function PlayerRoom() {
     : undefined;
 
   useEffect(() => {
-    if (!displayName || !roomCode) return;
-    const roomConnection = createRoomConnection({ roomCode, role: "player", displayName });
+    if (!displayName || !hostId || !roomName) return;
+    const roomConnection = createRoomConnection({ hostId, roomName, role: "player", displayName });
     setConnection(roomConnection);
     return () => roomConnection.disconnect();
-  }, [displayName, roomCode]);
+  }, [displayName, hostId, roomName]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 250);
@@ -73,14 +72,14 @@ export function PlayerRoom() {
     void send({ type: "player.answer", data: { questionId: question.content.questionId, answer } });
   }
 
-  if (!displayName) return <JoinName roomCode={roomCode} />;
+  if (!displayName) return <JoinName roomName={roomName} />;
   return (
     <section className="page-shell player-page">
       <div className="player-topline"><Link to="/">QUIZROOM</Link><span className={`connection-status status-${status}`}><span className="live-dot" />{status === "connected" ? "Connected" : status === "reconnecting" ? "Reconnecting…" : status}</span></div>
       {error && <p className="validation-error" role="alert">{error}</p>}
-      {!publicView ? <div className="player-wait panel"><p className="eyebrow">ROOM {roomCode}</p><h1>Finding your room…</h1><p className="muted">You’ll appear in the host’s lobby once connected.</p></div> : <>
+      {!publicView ? <div className="player-wait panel"><p className="eyebrow">ROOM {roomName}</p><h1>Finding your room…</h1><p className="muted">You’ll appear in the host’s lobby once connected.</p></div> : <>
         {publicView.phase === "lobby" && <div className="player-wait panel">
-          <p className="eyebrow">ROOM {roomCode}</p><h1>You’re in, {displayName}.</h1>
+          <p className="eyebrow">ROOM {roomName}</p><h1>You’re in, {displayName}.</h1>
           <p className="lede">Your host will start the quiz soon. Stay on this page to see the first question.</p>
           <p className="lobby-count">{publicView.players.length} player{publicView.players.length === 1 ? "" : "s"} in the room</p>
         </div>}
@@ -135,7 +134,7 @@ export function PlayerRoom() {
   );
 }
 
-function JoinName({ roomCode }: { roomCode: string }) {
+function JoinName({ roomName }: { roomName: string }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -147,7 +146,7 @@ function JoinName({ roomCode }: { roomCode: string }) {
     next.set("name", displayName);
     setSearchParams(next);
   }
-  return <section className="page-shell join-page"><p className="eyebrow">ROOM {roomCode}</p><h1>What should we call you?</h1><form className="join-form panel" onSubmit={submit}><label>Your name<input autoFocus maxLength={40} value={name} onChange={(event) => setName(event.currentTarget.value)} /></label>{error && <p role="alert" className="validation-error">{error}</p>}<button className="button button-primary">Join room</button></form></section>;
+  return <section className="page-shell join-page"><p className="eyebrow">ROOM {roomName}</p><h1>What should we call you?</h1><form className="join-form panel" onSubmit={submit}><label>Your name<input autoFocus maxLength={40} value={name} onChange={(event) => setName(event.currentTarget.value)} /></label>{error && <p role="alert" className="validation-error">{error}</p>}<button className="button button-primary">Join room</button></form></section>;
 }
 
 function AnswerInput({ question, value, onChange, disabled }: {

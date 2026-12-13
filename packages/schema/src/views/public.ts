@@ -4,7 +4,7 @@ import { RevealViewSchema } from "./reveal.js";
 export const PublicViewSchema = z
   .object({
     sessionId: z.string(),
-    roomCode: z.string(),
+    roomName: z.string(),
     revision: z.number().int().nonnegative(),
     phase: z.enum(["lobby", "running", "paused", "ended"]),
     round: z

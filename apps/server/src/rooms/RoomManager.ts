@@ -2,12 +2,10 @@ import { randomUUID } from "node:crypto";
 import { resolveQuiz, type Quiz, type Session } from "@quizroom/schema";
 import type { EffectHandler } from "./Room.js";
 import { Room } from "./Room.js";
-import { generateRoomCode } from "./roomCode.js";
 import type { RoomStore } from "../store/types.js";
 
 export interface RoomManagerOptions {
   onRemove?: (roomCode: string) => void | Promise<void>;
-  isRoomCodeReserved?: (roomCode: string) => Promise<boolean>;
   endedRoomRetentionMs?: number;
   maxEndedRooms?: number;
   cleanupIntervalMs?: number;
@@ -20,6 +18,7 @@ const DEFAULT_CLEANUP_INTERVAL_MS = 30 * 1000;
 export class RoomManager {
   readonly #rooms = new Map<string, Room>();
   readonly #hosts = new Map<string, string>();
+  readonly #roomNames = new Map<string, string>();
   readonly #cleanupTimer: ReturnType<typeof setInterval>;
 
   constructor(
@@ -36,12 +35,17 @@ export class RoomManager {
     this.#cleanupTimer.unref?.();
   }
 
-  async create(quiz: Quiz, hostId: string): Promise<Session> {
-    let roomCode = generateRoomCode(this.random);
-    while (this.#rooms.has(roomCode) || (await this.store.get(roomCode)) || (await this.options.isRoomCodeReserved?.(roomCode)))
-      roomCode = generateRoomCode(this.random);
+  async create(quiz: Quiz, hostId: string, roomName: string): Promise<Session> {
+    const normalizedName = roomName.trim();
+    if (!hostId || hostId === "." || hostId === ".." || hostId.length > 100 || !/^[A-Za-z0-9._-]+$/.test(hostId)) throw new Error("Invalid host ID");
+    if (!normalizedName || normalizedName === "." || normalizedName === ".." || normalizedName.length > 64 || normalizedName.includes("/") || normalizedName.includes("\\") || /[\p{Cc}]/u.test(normalizedName)) throw new Error("Room name must be 1–64 characters and cannot contain slashes or control characters");
+    const nameKey = this.roomNameKey(hostId, normalizedName);
+    if (this.#roomNames.has(nameKey)) throw new Error("That room name is already active for this host");
+    const roomCode = randomUUID();
     const session: Session = {
       id: randomUUID(),
+      hostId,
+      roomName: normalizedName,
       roomCode,
       phase: "lobby",
       quiz: resolveQuiz(quiz),
@@ -60,24 +64,48 @@ export class RoomManager {
     const room = new Room(session, this.runEffects, this.now, this.random);
     this.#rooms.set(roomCode, room);
     this.#hosts.set(roomCode, hostId);
-    await this.store.put(session);
+    this.#roomNames.set(nameKey, roomCode);
+    try {
+      await this.store.put(session);
+    } catch (error) {
+      this.#rooms.delete(roomCode);
+      this.#hosts.delete(roomCode);
+      this.#roomNames.delete(nameKey);
+      throw error;
+    }
     return session;
   }
 
   get(roomCode: string): Room | undefined {
-    return this.#rooms.get(roomCode.toUpperCase());
+    return this.#rooms.get(roomCode);
   }
 
   hostFor(roomCode: string): string | undefined {
-    return this.#hosts.get(roomCode.toUpperCase());
+    return this.#hosts.get(roomCode);
+  }
+
+  getForHostAndName(hostId: string, roomName: string): Room | undefined {
+    const code = this.#roomNames.get(this.roomNameKey(hostId, roomName));
+    return code ? this.#rooms.get(code) : undefined;
+  }
+
+  hasActiveName(hostId: string, roomName: string) {
+    return this.#roomNames.has(this.roomNameKey(hostId, roomName));
+  }
+
+  private roomNameKey(hostId: string, roomName: string) {
+    return `${hostId}\u0000${roomName.trim().toLowerCase()}`;
   }
 
   async remove(roomCode: string): Promise<void> {
-    const code = roomCode.toUpperCase();
+    const code = roomCode;
     const room = this.#rooms.get(code);
     if (room) await room.close();
     this.#rooms.delete(code);
+    const hostId = this.#hosts.get(code);
+    const roomName = room?.session.roomName;
     this.#hosts.delete(code);
+    if (hostId && roomName) this.#roomNames.delete(this.roomNameKey(hostId, roomName));
     await this.store.delete(code);
     await this.options.onRemove?.(code);
   }

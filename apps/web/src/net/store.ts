@@ -13,7 +13,7 @@ type RoomRole = "host" | "player" | "spectator" | "display";
 export interface RoomState {
   status: ConnectionStatus;
   role?: RoomRole;
-  roomCode?: string;
+  roomKey?: string;
   playerId?: string;
   resumeToken?: string;
   privateRevision: number;
@@ -25,7 +25,7 @@ export interface RoomState {
   clockOffsetMs: number;
   error?: string;
   setStatus(status: ConnectionStatus): void;
-  setRoom(roomCode: string, role: RoomRole): void;
+  setRoom(roomKey: string, role: RoomRole): void;
   applyServerMessage(message: ServerMessage): void;
   setClockOffset(offset: number): void;
   setError(error?: string): void;
@@ -44,8 +44,8 @@ export function createRoomStore() {
   return create<RoomState>((set) => ({
   ...initialState,
   setStatus: (status) => set({ status }),
-  setRoom: (roomCode, role) => set({
-    roomCode, role, error: undefined, playerId: undefined, resumeToken: undefined,
+  setRoom: (roomKey, role) => set({
+    roomKey, role, error: undefined, playerId: undefined, resumeToken: undefined,
     publicView: undefined, privateView: undefined, hostView: undefined, revealView: undefined, revealViews: [],
     privateRevision: -1,
   }),

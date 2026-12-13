@@ -106,7 +106,7 @@ export function projectPublic(session: Session): PublicView {
   const run = session.questionRun;
   const view: PublicView = {
     sessionId: session.id,
-    roomCode: session.roomCode,
+    roomName: session.roomName,
     revision: session.revision,
     phase: session.phase,
     round: round

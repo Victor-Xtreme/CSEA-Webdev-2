@@ -15,18 +15,16 @@ import type { Attempt, LedgerEntry, Quiz, ResolvedQuiz } from "@quizroom/schema"
 export const hosts = pgTable(
   "hosts",
   {
-    id: uuid("id").primaryKey(),
-    tokenHash: text("token_hash").notNull(),
+    id: text("id").primaryKey(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("hosts_token_hash_uq").on(table.tokenHash)],
 );
 
 export const quizzes = pgTable(
   "quizzes",
   {
     id: uuid("id").primaryKey(),
-    hostId: uuid("host_id").notNull().references(() => hosts.id, { onDelete: "cascade" }),
+    hostId: text("host_id").notNull().references(() => hosts.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     schemaVersion: integer("schema_version").notNull(),
     definition: jsonb("definition").$type<Quiz>().notNull(),
@@ -41,8 +39,9 @@ export const sessions = pgTable(
   {
     id: uuid("id").primaryKey(),
     quizId: uuid("quiz_id").references(() => quizzes.id, { onDelete: "set null" }),
-    hostId: uuid("host_id").notNull().references(() => hosts.id, { onDelete: "cascade" }),
+    hostId: text("host_id").notNull().references(() => hosts.id, { onDelete: "cascade" }),
     roomCode: text("room_code").notNull(),
+    roomName: text("room_name").notNull(),
     quizSnapshot: jsonb("quiz_snapshot").$type<ResolvedQuiz>().notNull(),
     status: text("status").notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }),
