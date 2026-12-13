@@ -21,7 +21,6 @@ export function PlayerRoom() {
   const [answer, setAnswer] = useState<string | number | boolean | string[]>("");
   const [submitting, setSubmitting] = useState(false);
   const [answerError, setAnswerError] = useState("");
-  const [selectedPassTarget, setSelectedPassTarget] = useState("");
   const displayName = searchParams.get("name") ?? "";
   const question = publicView?.question;
   const currentReveal = question
@@ -46,7 +45,6 @@ export function PlayerRoom() {
     setAnswer("");
     setSubmitting(false);
     setAnswerError("");
-    setSelectedPassTarget("");
   }, [question?.content.questionId]);
 
   const secondsLeft = useMemo(() => {
@@ -97,16 +95,10 @@ export function PlayerRoom() {
           {privateView?.buzzPosition && <p className="segment-status">You’re number {privateView.buzzPosition} in the buzz queue.</p>}
           {question.buzz?.claimedBy && <p className="segment-status">{publicView.players.find((player) => player.id === question.buzz?.claimedBy)?.displayName ?? "A player"} has the floor.</p>}
           {privateView?.isCurrentTurn && <p className="segment-status your-turn">It’s your turn to answer.</p>}
+          {question.turn?.awaitingHostPass && <p className="segment-status">You passed. The host is choosing who gets the next turn.</p>}
           {privateView?.canPass && question.turn && <div className="pass-menu">
             <span>Pass the question</span>
-            {question.turn.passTo.includes("random") && <button className="button button-secondary" disabled={submitting} onClick={() => void send({ type: "player.pass", data: { questionId: question.content.questionId } })}>Pass randomly</button>}
-            {question.turn.passTo.includes("selected") && <>
-              <select aria-label="Choose a player to pass to" value={selectedPassTarget} onChange={(event) => setSelectedPassTarget(event.currentTarget.value)}>
-                <option value="">Choose a player…</option>
-                {publicView.players.filter((player) => player.id !== privateView.playerId && player.connected).map((player) => <option key={player.id} value={player.id}>{player.displayName}</option>)}
-              </select>
-              <button className="button button-secondary" disabled={submitting || !selectedPassTarget} onClick={() => void send({ type: "player.pass", data: { questionId: question.content.questionId, targetPlayerId: selectedPassTarget } })}>Pass to player</button>
-            </>}
+            <button className="button button-secondary" disabled={submitting} onClick={() => void send({ type: "player.pass", data: { questionId: question.content.questionId } })}>Pass</button>
             {question.turn.allowCancel && privateView.canCancelQuestion && <button className="text-button danger" disabled={submitting} onClick={() => void send({ type: "player.cancelTurn", data: { questionId: question.content.questionId } })}>Cancel question</button>}
           </div>}
           {question.hintProgress.total > 0 && <section className="hint-area">
@@ -124,11 +116,11 @@ export function PlayerRoom() {
           </div>}
         </div>}
         {publicView.phase === "running" && !question && <div className="player-wait panel"><h1>Tie-break decision</h1><p>The host is deciding how to resolve the tied score.</p></div>}
-        {publicView.phase === "ended" && <div className="player-wait panel"><p className="eyebrow">FINAL LEADERBOARD</p><h1>Game over</h1><Leaderboard rows={publicView.leaderboard} /></div>}
+        {publicView.phase === "ended" && <div className="player-wait panel"><p className="eyebrow">{publicView.leaderboardVisible ? "FINAL LEADERBOARD" : "QUIZ COMPLETE"}</p><h1>Game over</h1>{publicView.leaderboardVisible ? <Leaderboard rows={publicView.leaderboard} /> : <p className="muted">The host kept the standings private.</p>}<Link className="button button-primary" to="/">Back to homepage</Link></div>}
         {publicView.phase === "paused" && <div className="player-wait panel"><h1>Quick pause</h1><p>The host will resume the game shortly.</p></div>}
         {publicView.phase === "running" && <AnsweredIndicator players={publicView.players} answeredIds={publicView.answeredPlayerIds} />}
         <AnswerRevealHistory reveals={publicView.revealedAnswers.length ? publicView.revealedAnswers : revealViews} />
-        <Leaderboard rows={publicView.leaderboard} compact />
+        {publicView.leaderboardVisible && <Leaderboard rows={publicView.leaderboard} compact />}
       </>}
     </section>
   );

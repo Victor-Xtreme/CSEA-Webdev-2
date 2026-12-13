@@ -57,6 +57,8 @@ function expectedRevision(message: ClientMessage): number | undefined {
   switch (message.type) {
     case "host.command":
     case "host.judgeAnswer":
+    case "host.voidQuestion":
+    case "host.chooseNextTurn":
     case "host.adjustScore":
     case "host.revealHint":
     case "host.resolveTiebreak":

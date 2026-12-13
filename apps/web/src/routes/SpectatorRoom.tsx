@@ -23,7 +23,7 @@ export function SpectatorRoom() {
         {view.question.hintProgress.total > 0 && <p>{view.question.hintProgress.votes}/{view.question.hintProgress.needed} votes for the next hint</p>}
       </section>}
       <AnswerRevealHistory reveals={view.revealedAnswers} />
-      <section className="panel spectator-scores"><h2>{view.phase === "ended" ? "Final leaderboard" : "Leaderboard"}</h2>{view.leaderboard.map((row) => <p key={row.playerId}><span>{row.rank}. {row.displayName}</span><strong>{row.points}</strong></p>)}</section>
+      {view.leaderboardVisible && <section className="panel spectator-scores"><h2>{view.phase === "ended" ? "Final leaderboard" : "Leaderboard"}</h2>{view.leaderboard.map((row) => <p key={row.playerId}><span>{row.rank}. {row.displayName}</span><strong>{row.points}</strong></p>)}</section>}
     </>}
   </section>;
 }

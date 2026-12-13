@@ -54,6 +54,7 @@ main { color: var(--ink); }
 .segment-settings { background: #f8eee8; }
 .segment-settings label, .settings-row label, .builder-round-heading label,
 .builder-question-heading label, .answer-control, .field-label { color: #5d504a; }
+.leaderboard-setting { color: #5d504a; }
 .inline-check input[type="checkbox"], .option-row input[type="checkbox"] { accent-color: #c47a5c; }
 .text-button { color: #775344; }
 .room-code, .host-room-heading .room-code { color: #9d4f37; border-color: #db9b7d; background: #f9e1d5; border-radius: 3px; }

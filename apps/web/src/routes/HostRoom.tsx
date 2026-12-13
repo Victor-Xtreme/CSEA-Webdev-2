@@ -108,9 +108,18 @@ export function HostRoom() {
               <h2>{view.question.content.prompt.text}</h2>
               {view.question.phase === "revealed" && view.revealedAnswer !== undefined && <p className="answer-reveal">Answer: {Array.isArray(view.revealedAnswer) ? view.revealedAnswer.join(", ") : String(view.revealedAnswer)}</p>}
               {view.question.turn && <p className="round-caption">Turn: {view.players.find((player) => player.id === view.question?.turn?.playerId)?.displayName ?? "Player"} · {view.question.turn.passCount} passes</p>}
+              {hostView?.questionRun?.awaitingHostPass && view.question.turn && <div className="host-pass-selection">
+                <p>A player passed. Choose who takes the next turn:</p>
+                {view.players.filter((player) => player.connected && !hostView.questionRun!.servedPlayerIds?.includes(player.id)).map((player) => <button className="button button-secondary" key={player.id} onClick={() => void send({ type: "host.chooseNextTurn", data: { questionId: view.question!.content.questionId, targetPlayerId: player.id, expectedRevision: hostView.session.revision } })}>{player.displayName}</button>)}
+                {view.question.turn.passTo.includes("random") && <button className="text-button" onClick={() => void send({ type: "host.chooseNextTurn", data: { questionId: view.question!.content.questionId, expectedRevision: hostView.session.revision } })}>Choose randomly</button>}
+              </div>}
               {view.question.buzz && <p className="round-caption">{view.question.buzz.claimedBy ? `Answering: ${view.players.find((player) => player.id === view.question?.buzz?.claimedBy)?.displayName ?? "Player"}` : `Buzz queue: ${hostView?.questionRun?.buzzQueue.map((id) => view.players.find((player) => player.id === id)?.displayName ?? "Player").join(", ") || "open"}`}</p>}
               {view.question.hintProgress.total > 0 && <p className="round-caption">Hints: {view.question.content.hints.length} of {view.question.hintProgress.total} revealed · {view.question.hintProgress.votes}/{view.question.hintProgress.needed} votes for the next hint</p>}
               {view.question.hintProgress.total > view.question.content.hints.length && <button className="button button-secondary" onClick={() => void send({ type: "host.revealHint", data: { questionId: view.question!.content.questionId, hintIndex: view.question!.content.hints.length, expectedRevision: hostView?.session.revision } })}>Reveal next hint</button>}
+              {!hostView?.voidedQuestionIds.includes(view.question.content.questionId) && <button className="text-button danger" onClick={() => {
+                if (window.confirm("Void this question for everyone? All points from it will be removed."))
+                  void send({ type: "host.voidQuestion", data: { questionId: view.question!.content.questionId, expectedRevision: hostView?.session.revision } });
+              }}>Void question for everyone</button>}
             </div> : hostView?.session.tieBreakStalemate
               ? <div className="host-question-card"><h2>Tie-break needs a decision</h2><p className="muted">Choose a winner below or end the game without one.</p></div>
               : view.phase === "lobby"
@@ -130,8 +139,8 @@ export function HostRoom() {
               {Object.values(hostView.questionRun.attempts).map((attempt) => <article key={attempt.playerId} className="judge-card">
                 <div><strong>{view.players.find((player) => player.id === attempt.playerId)?.displayName ?? "Player"}</strong><p>{formatAnswer(attempt.answer)}</p><small>{attempt.result} · {Math.round(attempt.elapsedMs)} ms</small></div>
                 <div className="judge-actions">
-                  <button className="text-button" onClick={() => void send({ type: "host.judgeAnswer", data: { playerId: attempt.playerId, questionId: hostView.questionRun!.questionId, correct: true, expectedRevision: hostView.session.revision } })}>Mark correct</button>
-                  <button className="text-button danger" onClick={() => void send({ type: "host.judgeAnswer", data: { playerId: attempt.playerId, questionId: hostView.questionRun!.questionId, correct: false, expectedRevision: hostView.session.revision } })}>Mark incorrect</button>
+                  <button className="text-button" onClick={() => void send({ type: "host.judgeAnswer", data: { playerId: attempt.playerId, questionId: hostView.questionRun!.questionId, submittedAt: attempt.submittedAt, correct: true, expectedRevision: hostView.session.revision } })}>Mark correct</button>
+                  <button className="text-button danger" onClick={() => void send({ type: "host.judgeAnswer", data: { playerId: attempt.playerId, questionId: hostView.questionRun!.questionId, submittedAt: attempt.submittedAt, correct: false, expectedRevision: hostView.session.revision } })}>Mark incorrect</button>
                 </div>
               </article>)}
             </section>}
@@ -139,6 +148,7 @@ export function HostRoom() {
         </section>
         <HostPlayerRoster hostView={hostView} onSend={send} />
       </div>
+      <FinalAnswerLedger hostView={hostView} onSend={send} />
       <p className="back-link"><button className="text-button" onClick={() => navigate("/host")}>← Back to quiz library</button></p>
     </section>
   );
@@ -146,4 +156,37 @@ export function HostRoom() {
 
 function formatAnswer(answer: string | string[] | boolean | number) {
   return Array.isArray(answer) ? answer.join(", ") : String(answer);
+}
+
+function FinalAnswerLedger({ hostView, onSend }: { hostView?: NonNullable<ReturnType<typeof useRoomStore.getState>["hostView"]>; onSend(message: ClientMessage): Promise<void> }) {
+  if (!hostView || hostView.session.phase !== "ended") return null;
+  const groups = new Map<string, typeof hostView.answerHistory>();
+  for (const answer of hostView.answerHistory) {
+    const entries = groups.get(answer.questionId) ?? [];
+    entries.push(answer);
+    groups.set(answer.questionId, entries);
+  }
+  const voided = new Set(hostView.voidedQuestionIds);
+  return <section className="panel final-answer-ledger">
+    <h2>Final answer ledger</h2>
+    <p className="muted">Review submitted answers and correct their verdicts. Voiding a question removes its score entries for everyone.</p>
+    {[...groups.entries()].map(([questionId, answers]) => {
+      const isVoided = voided.has(questionId);
+      const first = answers[0]!;
+      return <article className="final-ledger-question" key={questionId}>
+        <div className="final-ledger-heading"><h3>{first.roundTitle} · {first.questionPrompt}</h3>{isVoided ? <strong className="answer-status-incorrect">Voided for everyone</strong> : <button className="text-button danger" onClick={() => {
+          if (window.confirm("Void this question for everyone? All points from it will be removed."))
+            void onSend({ type: "host.voidQuestion", data: { questionId, expectedRevision: hostView.session.revision } });
+        }}>Void question</button>}</div>
+        <ol>{answers.map((answer) => <li key={`${answer.playerId}:${answer.submittedAt}`}>
+          <div><strong>{hostView.players.find((player) => player.id === answer.playerId)?.displayName ?? "Player"}</strong><span>{formatAnswer(answer.answer)}</span><small>{isVoided ? "Question voided · no points applied" : `${answer.result}${answer.points === undefined ? " · awaiting verdict" : ` · ${answer.points} points`}`}</small></div>
+          <div className="judge-actions">
+            <button className="text-button" disabled={isVoided} onClick={() => void onSend({ type: "host.judgeAnswer", data: { playerId: answer.playerId, questionId, submittedAt: answer.submittedAt, correct: true, expectedRevision: hostView.session.revision } })}>Mark correct</button>
+            <button className="text-button danger" disabled={isVoided} onClick={() => void onSend({ type: "host.judgeAnswer", data: { playerId: answer.playerId, questionId, submittedAt: answer.submittedAt, correct: false, expectedRevision: hostView.session.revision } })}>Mark incorrect</button>
+          </div>
+        </li>)}</ol>
+      </article>;
+    })}
+    {!groups.size && <p className="muted">No answers were submitted.</p>}
+  </section>;
 }

@@ -81,8 +81,9 @@ function publicQuestion(session: Session): PublicView["question"] {
             playerId: run.currentPlayerId,
             passCount: run.passCount,
             maxPasses: round.turn.maxPasses,
-          passTo: round.turn.passTo,
-          allowCancel: round.turn.allowCancel,
+            passTo: round.turn.passTo,
+            allowCancel: round.turn.allowCancel,
+            awaitingHostPass: Boolean(run.awaitingHostPass),
           }
         : null,
     buzz:
@@ -109,6 +110,7 @@ export function projectPublic(session: Session): PublicView {
     roomName: session.roomName,
     revision: session.revision,
     phase: session.phase,
+    leaderboardVisible: session.quiz.showLeaderboard !== false,
     round: round
       ? {
           id: round.id,
@@ -126,7 +128,7 @@ export function projectPublic(session: Session): PublicView {
     answeredCount: run ? Object.keys(run.attempts).length : 0,
     eligibleCount: run?.eligiblePlayerIds.length ?? 0,
     answeredPlayerIds: run ? Object.keys(run.attempts) : [],
-    leaderboard: rows.map((row) => ({
+    leaderboard: session.quiz.showLeaderboard === false ? [] : rows.map((row) => ({
       playerId: row.playerId,
       displayName: session.players[row.playerId]?.displayName ?? "Player",
       points: row.total,
@@ -137,9 +139,11 @@ export function projectPublic(session: Session): PublicView {
   const currentAnswerReleased = run && (session.revealHistory ?? []).some((item) => item.view.questionId === run.questionId && item.released);
   if (run?.phase === "revealed" && question && currentAnswerReleased)
     view.revealedAnswer = displayAnswer(question);
-  if (session.winnerPlayerId !== undefined)
-    view.winnerPlayerId = session.winnerPlayerId;
-  else if (run?.winnerPlayerId) view.winnerPlayerId = run.winnerPlayerId;
+  if (view.leaderboardVisible) {
+    if (session.winnerPlayerId !== undefined)
+      view.winnerPlayerId = session.winnerPlayerId;
+    else if (run?.winnerPlayerId) view.winnerPlayerId = run.winnerPlayerId;
+  }
   return view;
 }
 
@@ -191,7 +195,8 @@ export function projectPrivate(
       ((run.phase === "open" && run.segmentPhase === "answering") ||
         (run.phase === "open" &&
           run.segmentPhase === "turn" &&
-          run.currentPlayerId === playerId) ||
+          run.currentPlayerId === playerId &&
+          !run.awaitingHostPass) ||
         (run.phase === "open" &&
           run.segmentPhase === "buzzAnswering" &&
           run.currentPlayerId === playerId)),
@@ -214,7 +219,8 @@ export function projectPrivate(
       run.phase === "open" &&
       run.segmentPhase === "turn" &&
       run.currentPlayerId === playerId &&
-      run.passCount < round.turn.maxPasses &&
+      !run.awaitingHostPass &&
+      (round.turn.maxPasses === -1 || run.passCount < round.turn.maxPasses) &&
       round.turn.passTo.length > 0,
     ),
     canCancelQuestion: Boolean(
@@ -224,6 +230,7 @@ export function projectPrivate(
       run.phase === "open" &&
       run.segmentPhase === "turn" &&
       run.currentPlayerId === playerId &&
+      !run.awaitingHostPass &&
       round.turn.allowCancel,
     ),
     canVoteHint: Boolean(
@@ -253,9 +260,17 @@ export function projectPrivate(
 
 export function projectHost(session: Session): HostView {
   const publicView = projectPublic(session);
+  const standings = leaderboard(session.ledger, activePlayerIds(session));
   const run = session.questionRun;
   return {
     public: publicView,
+    leaderboard: standings.map((row) => ({
+      playerId: row.playerId,
+      displayName: session.players[row.playerId]?.displayName ?? "Player",
+      points: row.total,
+      rank: row.rank,
+    })),
+    voidedQuestionIds: [...new Set(session.ledger.filter((entry) => entry.kind === "void" && entry.questionId && !entry.voided).map((entry) => entry.questionId!))],
     session: {
       id: session.id,
       phase: session.phase,

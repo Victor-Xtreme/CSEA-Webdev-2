@@ -28,7 +28,7 @@ import { activePlayerIds, activePlayers } from "./players.js";
 import { tiedLeaders } from "./tiebreak.js";
 import { everyoneFinished } from "./segments/everyone.js";
 import { canBuzz, buzzDeadline } from "./segments/buzzer.js";
-import { remainingTurnPlayers, mayPass } from "./segments/roundRobin.js";
+import { remainingTurnPlayers } from "./segments/roundRobin.js";
 import { projectReveal } from "./project.js";
 
 export interface ReduceResult {
@@ -466,6 +466,14 @@ function updateAnswerHistory(session: Session, attempt: Attempt, questionId: str
   entry.result = attempt.result;
   if (attempt.points === undefined) delete entry.points;
   else entry.points = attempt.points;
+  for (const reveal of session.revealHistory ?? []) {
+    if (reveal.view.questionId !== questionId) continue;
+    const result = reveal.view.results.find((item) => item.playerId === attempt.playerId);
+    if (result) {
+      result.result = attempt.result;
+      result.points = attempt.points ?? 0;
+    }
+  }
 }
 
 function scoreGradedAttempt(
@@ -498,6 +506,27 @@ function scoreGradedAttempt(
     `${question.id}:${playerId}:${attempt.submittedAt}`,
   );
   return points;
+}
+
+function isQuestionVoided(session: Session, questionId: string) {
+  return session.ledger.some((entry) => entry.kind === "void" && entry.questionId === questionId && !entry.voided);
+}
+
+function voidQuestionForEveryone(session: Session, questionId: string, now: number) {
+  session.ledger = voidQuestion(session.ledger, questionId);
+  for (const reveal of session.revealHistory ?? []) {
+    if (reveal.view.questionId !== questionId) continue;
+    for (const result of reveal.view.results) result.points = 0;
+  }
+  addLedger(session, {
+    playerId: "system",
+    questionId,
+    kind: "void",
+    points: 0,
+    reason: "Question voided by host",
+    createdAt: now,
+    createdBy: "host",
+  });
 }
 
 function finishBuzzAttempt(
@@ -582,7 +611,7 @@ function setNextTurn(
           random,
         )
       : selectNextTurn(session, round, random);
-  if (!next || run.passCount >= round.turn.maxPasses) {
+  if (!next || (round.turn.maxPasses !== -1 && run.passCount >= round.turn.maxPasses)) {
     resolveAllPassed(session, effects, now);
     return;
   }
@@ -827,6 +856,16 @@ export function reduce(
       cancelQuestion(session, effects, now, command.reason);
       changed = true;
       break;
+    case "question.void": {
+      const questionExists = session.quiz.rounds.some((item) => item.questions.some((candidate) => candidate.id === command.questionId));
+      if (!questionExists || isQuestionVoided(session, command.questionId)) break;
+      const active = run();
+      if (session.phase === "running" && active?.questionId === command.questionId)
+        cancelQuestion(session, effects, now, "voided by host");
+      voidQuestionForEveryone(session, command.questionId, now);
+      changed = true;
+      break;
+    }
     case "answer.submit": {
       if (isStalePlayerCommand(effects, command.playerId, run(), command.questionId))
         break;
@@ -1043,24 +1082,48 @@ export function reduce(
         active.phase !== "open" ||
         now < active.openedAt ||
         active.segmentPhase !== "turn" ||
+        active.awaitingHostPass ||
         active.currentPlayerId !== command.playerId
       )
         break;
-      if (active.passCount >= config.turn.maxPasses) {
+      if (config.turn.maxPasses !== -1 && active.passCount >= config.turn.maxPasses) {
         resolveAllPassed(session, effects, now);
         changed = true;
         break;
       }
-      if (!mayPass(config.turn.passTo, Boolean(command.targetPlayerId))) break;
+      if (!config.turn.passTo.length || active.awaitingHostPass) break;
+      stopTimer(effects, timeId(session, "turn"));
       active.passCount++;
-      setNextTurn(
-        session,
-        effects,
-        now,
-        random,
-        command.targetPlayerId,
-        !command.targetPlayerId,
-      );
+      if (config.turn.maxPasses !== -1 && active.passCount >= config.turn.maxPasses) {
+        resolveAllPassed(session, effects, now);
+      } else if (!remainingTurnPlayers(active.eligiblePlayerIds, active.servedPlayerIds ?? [], session.players).length) {
+        resolveAllPassed(session, effects, now);
+      } else if (config.turn.passTo.includes("selected")) {
+        active.awaitingHostPass = true;
+        active.deadlineAt = null;
+      } else setNextTurn(session, effects, now, random, undefined, true);
+      changed = true;
+      break;
+    }
+    case "turn.hostPass": {
+      const active = run();
+      const config = round();
+      if (
+        session.phase !== "running" ||
+        !active ||
+        !config ||
+        config.segment !== "roundRobin" ||
+        active.phase !== "open" ||
+        active.segmentPhase !== "turn" ||
+        !active.awaitingHostPass ||
+        isStaleHostCommand(effects, active, command.questionId)
+      ) break;
+      if (command.targetPlayerId) {
+        if (!config.turn.passTo.includes("selected")) break;
+        if (!remainingTurnPlayers(active.eligiblePlayerIds, active.servedPlayerIds ?? [], session.players).includes(command.targetPlayerId)) break;
+      } else if (!config.turn.passTo.includes("random")) break;
+      active.awaitingHostPass = false;
+      setNextTurn(session, effects, now, random, command.targetPlayerId, !command.targetPlayerId);
       changed = true;
       break;
     }
@@ -1078,6 +1141,7 @@ export function reduce(
         active.phase !== "open" ||
         now < active.openedAt ||
         active.segmentPhase !== "turn" ||
+        active.awaitingHostPass ||
         active.currentPlayerId !== command.playerId
       )
         break;
@@ -1109,12 +1173,58 @@ export function reduce(
     }
     case "judge.decide": {
       const active = run();
+      const activeAttempt = active && command.questionId === active.questionId ? active.attempts[command.playerId] : undefined;
+      const isHistoricalAnswer = Boolean(command.questionId && (!activeAttempt || (command.submittedAt !== undefined && command.submittedAt !== activeAttempt.submittedAt)));
+      if (command.questionId && isHistoricalAnswer) {
+        const history = session.answerHistory ?? [];
+        const historyIndex = history.findIndex((entry) => entry.playerId === command.playerId && entry.questionId === command.questionId && (command.submittedAt === undefined || entry.submittedAt === command.submittedAt));
+        const entry = history[historyIndex];
+        const historicalRound = session.quiz.rounds.find((item) => item.id === entry?.roundId);
+        const historicalQuestion = historicalRound?.questions.find((item) => item.id === command.questionId);
+        if (!entry || !historicalQuestion || isQuestionVoided(session, command.questionId)) break;
+        const attemptId = `${entry.questionId}:${entry.playerId}:${entry.submittedAt}`;
+        session.ledger = session.ledger.map((ledgerEntry) =>
+          ledgerEntry.attemptId === attemptId && !ledgerEntry.voided
+            ? { ...ledgerEntry, voided: true }
+            : ledgerEntry,
+        );
+        entry.result = command.correct ? "correct" : "incorrect";
+        const rank = history.slice(0, historyIndex).filter((previous) => previous.questionId === entry.questionId && previous.result === "correct").length + 1;
+        entry.points = scoreAttempt({
+          scoring: historicalQuestion.settings.scoring,
+          verdict: entry.result,
+          depth: entry.passDepth ?? 0,
+          elapsedMs: entry.elapsedMs,
+          durationMs: historicalQuestion.settings.timeLimitSec * 1000,
+          rank,
+        });
+        addLedger(session, {
+          playerId: entry.playerId,
+          questionId: entry.questionId,
+          attemptId,
+          kind: "award",
+          points: entry.points,
+          createdAt: now,
+          createdBy: "engine",
+        });
+        for (const reveal of session.revealHistory ?? []) {
+          if (reveal.view.questionId !== entry.questionId) continue;
+          const result = reveal.view.results.find((item) => item.playerId === entry.playerId);
+          if (result) {
+            result.result = entry.result;
+            result.points = entry.points;
+          }
+        }
+        changed = true;
+        break;
+      }
       const q = question();
       const attempt = active?.attempts[command.playerId];
       if (
         !active ||
         !q ||
         !attempt ||
+        isQuestionVoided(session, active.questionId) ||
         (active.phase !== "closed" && attempt.result === "pending") ||
         isStaleHostCommand(effects, active, command.questionId)
       )

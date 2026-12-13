@@ -48,11 +48,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     "player.hintVote",
     z.object({ questionId, hintIndex: z.number().int().min(0) }).strict(),
   ),
-  // Round-robin: hand the question to a chosen player, or omit the target to pass it to a random one.
-  message(
-    "player.pass",
-    z.object({ questionId, targetPlayerId: playerId.optional() }).strict(),
-  ),
+  // Round-robin: the current player may pass; the host chooses who gets the next turn.
+  message("player.pass", z.object({ questionId }).strict()),
   // Round-robin: cancel the question, when the round allows it.
   message("player.cancelTurn", z.object({ questionId }).strict()),
 
@@ -82,11 +79,14 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
       .object({
         playerId,
         questionId: questionId.optional(),
+        submittedAt: z.number().optional(),
         correct: z.boolean(),
         expectedRevision: z.number().int().optional(),
       })
       .strict(),
   ),
+  message("host.voidQuestion", z.object({ questionId, expectedRevision: z.number().int().optional() }).strict()),
+  message("host.chooseNextTurn", z.object({ questionId, targetPlayerId: playerId.optional(), expectedRevision: z.number().int().optional() }).strict()),
   // Manual correction to a player's total. Appends a ledger entry; nothing is rewritten.
   message(
     "host.adjustScore",

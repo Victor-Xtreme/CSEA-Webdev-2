@@ -88,6 +88,15 @@ function toCommand(
         playerId: message.data.playerId,
         correct: message.data.correct,
         questionId: message.data.questionId,
+        submittedAt: message.data.submittedAt,
+      };
+    case "host.voidQuestion":
+      return { type: "question.void", questionId: message.data.questionId };
+    case "host.chooseNextTurn":
+      return {
+        type: "turn.hostPass",
+        questionId: message.data.questionId,
+        targetPlayerId: message.data.targetPlayerId,
       };
     case "host.adjustScore":
       return { type: "host.scoreAdjust", ...message.data };

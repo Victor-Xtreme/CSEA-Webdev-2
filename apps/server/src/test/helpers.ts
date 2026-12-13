@@ -10,6 +10,7 @@ export function testSession(overrides: Partial<Session> = {}): Session {
     quiz: resolveQuiz({
       schemaVersion: 1,
       title: "Test quiz",
+      showLeaderboard: true,
       rounds: [
         {
           id: "round-1",

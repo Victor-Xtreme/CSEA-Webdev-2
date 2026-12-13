@@ -92,15 +92,16 @@ describe("pure game engine scenarios", () => {
     expect(state.questionRun?.openedAt).toBe(2100 + IMAGE_PREPARE_MS);
     state = run(
       state,
-      { type: "turn.pass", playerId: "p1", targetPlayerId: "p2" },
+      { type: "turn.pass", playerId: "p1" },
       2200,
     );
     expect(state.questionRun?.currentPlayerId).toBe("p1");
     state = run(
       state,
-      { type: "turn.pass", playerId: "p1", targetPlayerId: "p2" },
+      { type: "turn.pass", playerId: "p1" },
       6000,
     );
+    state = run(state, { type: "turn.hostPass", targetPlayerId: "p2" }, 6000);
     state = run(
       state,
       { type: "answer.submit", playerId: "p2", answer: "299792" },

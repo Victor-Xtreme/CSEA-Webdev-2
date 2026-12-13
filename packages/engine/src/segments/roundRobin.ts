@@ -9,10 +9,3 @@ export function remainingTurnPlayers(
     (id) => connected[id]?.connected && !served.includes(id),
   );
 }
-
-export function mayPass(
-  mode: readonly ("random" | "selected")[],
-  selected: boolean,
-): boolean {
-  return selected ? mode.includes("selected") : mode.includes("random");
-}

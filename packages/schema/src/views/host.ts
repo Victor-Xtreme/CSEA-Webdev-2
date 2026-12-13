@@ -6,6 +6,13 @@ const AnswerValueSchema = z.union([z.string(), z.array(z.string()), z.boolean(),
 export const HostViewSchema = z
   .object({
     public: PublicViewSchema,
+    leaderboard: z.array(z.object({
+      playerId: z.string(),
+      displayName: z.string(),
+      points: z.number(),
+      rank: z.number().int(),
+    }).strict()),
+    voidedQuestionIds: z.array(z.string()),
     session: z
       .object({
         id: z.string(),
@@ -91,6 +98,7 @@ export const HostViewSchema = z
         currentPlayerId: z.string().nullable(),
         passCount: z.number().int(),
         servedPlayerIds: z.array(z.string()).optional(),
+        awaitingHostPass: z.boolean().optional(),
         lockedOutPlayerIds: z.array(z.string()).optional(),
         correctRank: z.number().int().optional(),
         winnerPlayerId: z.string().nullable().optional(),

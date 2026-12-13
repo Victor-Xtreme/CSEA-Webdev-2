@@ -22,7 +22,8 @@ export const TurnConfigSchema = z.object({
   order: z.enum(["sequential", "random"]),
   passTo: z.array(z.enum(["random", "selected"])),
   allowCancel: z.boolean(),
-  maxPasses: z.number().int().min(0).max(100),
+  /** -1 means passing continues until every eligible player has had a turn. */
+  maxPasses: z.number().int().min(-1).max(100).default(-1),
   onAllPassed: z.enum(["reveal", "cancel"]),
   onWrong: z.enum(["pass", "close"]).default("pass"),
 }).strict();

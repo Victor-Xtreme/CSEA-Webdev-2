@@ -88,7 +88,11 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
   });
   socket.on("server.message", (raw: unknown) => {
     const parsed = ServerMessageSchema.safeParse(raw);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      console.error("Rejected an incompatible server message", parsed.error.issues);
+      store.getState().setError("The server sent room data this page could not read. Restart the server, then reload this page.");
+      return;
+    }
     if (parsed.data.type === "pong" && pingSentAt !== undefined) {
       const receivedAt = Date.now();
       store.getState().setClockOffset(clock.observe({

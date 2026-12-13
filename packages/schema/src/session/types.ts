@@ -64,6 +64,7 @@ export interface QuestionRun {
   revealedHintIndexes: number[];
   hardDeadlineAt?: number | null;
   servedPlayerIds?: PlayerId[];
+  awaitingHostPass?: boolean;
   lockedOutPlayerIds?: PlayerId[];
   remainingMs?: number | null;
   hardRemainingMs?: number | null;

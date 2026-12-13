@@ -63,11 +63,11 @@ export function HostPlayerRoster({ hostView, onSend }: HostPlayerRosterProps) {
         ))}
       </ol>
 
-      {view && view.leaderboard.length > 0 && (
+      {hostView && hostView.leaderboard.length > 0 && (
         <>
           <h2 className="roster-subheading">Leaderboard</h2>
           <ol className="leaderboard-list">
-            {view.leaderboard.map((row) => (
+            {hostView.leaderboard.map((row) => (
               <li key={row.playerId}>
                 <span>{row.rank}. {row.displayName}</span>
                 <strong>{row.points}</strong>

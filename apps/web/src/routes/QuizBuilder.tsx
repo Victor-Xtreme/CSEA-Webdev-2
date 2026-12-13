@@ -66,7 +66,7 @@ export function changeRoundSegment(round: QuizRound, segment: EditorSegment): Qu
       return {
         ...base,
         segment,
-        turn: { order: "sequential", passTo: ["random", "selected"], allowCancel: true, maxPasses: 3, onAllPassed: "reveal", onWrong: "close" },
+        turn: { order: "sequential", passTo: ["random", "selected"], allowCancel: true, maxPasses: -1, onAllPassed: "reveal", onWrong: "pass" },
       };
   }
 }
@@ -100,6 +100,7 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
           </select>
         </label>
       </div>
+      <label className="inline-check leaderboard-setting"><input type="checkbox" checked={quiz.showLeaderboard !== false} onChange={(event) => onChange({ ...quiz, showLeaderboard: event.currentTarget.checked })} /> Show leaderboard to players and on the display</label>
       {quiz.rounds.map((round, roundIndex) => (
         <section className="builder-round" key={round.id}>
           <div className="builder-round-heading">
@@ -168,11 +169,11 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
           </div>}
           {round.segment === "roundRobin" && <div className="segment-settings">
             <label>Turn order<select value={round.turn.order} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, order: event.currentTarget.value as "sequential" | "random" } } : current)}><option value="sequential">In join order</option><option value="random">Random</option></select></label>
-            <label>Maximum passes<input type="number" min={0} max={100} value={round.turn.maxPasses} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, maxPasses: numberDraft(event.currentTarget.value) } } : current)} /></label>
+            <label><FieldCaption help="Set -1 to give every eligible player one turn. Nonnegative values limit the number of passes.">Maximum passes (-1 = everyone)</FieldCaption><input type="number" min={-1} max={100} value={round.turn.maxPasses} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, maxPasses: numberDraft(event.currentTarget.value) } } : current)} /></label>
             <label>When everyone passes<select value={round.turn.onAllPassed} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, onAllPassed: event.currentTarget.value as "reveal" | "cancel" } } : current)}><option value="reveal">Reveal answer</option><option value="cancel">Cancel question</option></select></label>
             <label>When an answer is wrong<select value={round.turn.onWrong} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, onWrong: event.currentTarget.value as "pass" | "close" } } : current)}><option value="close">Close question</option><option value="pass">Pass to next player</option></select></label>
-            <label className="inline-check"><input type="checkbox" checked={round.turn.passTo.includes("random")} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, passTo: event.currentTarget.checked ? [...new Set([...current.turn.passTo, "random" as const])] : current.turn.passTo.filter((option) => option !== "random") } } : current)} /> Allow random pass</label>
-            <label className="inline-check"><input type="checkbox" checked={round.turn.passTo.includes("selected")} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, passTo: event.currentTarget.checked ? [...new Set([...current.turn.passTo, "selected" as const])] : current.turn.passTo.filter((option) => option !== "selected") } } : current)} /> Allow selected pass</label>
+            <label className="inline-check"><input type="checkbox" checked={round.turn.passTo.includes("random")} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, passTo: event.currentTarget.checked ? [...new Set([...current.turn.passTo, "random" as const])] : current.turn.passTo.filter((option) => option !== "random") } } : current)} /> Allow a random next player</label>
+            <label className="inline-check"><input type="checkbox" checked={round.turn.passTo.includes("selected")} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, passTo: event.currentTarget.checked ? [...new Set([...current.turn.passTo, "selected" as const])] : current.turn.passTo.filter((option) => option !== "selected") } } : current)} /> Let the host choose the next player</label>
             <label className="inline-check"><input type="checkbox" checked={round.turn.allowCancel} onChange={(event) => changeRound(roundIndex, (current) => current.segment === "roundRobin" ? { ...current, turn: { ...current.turn, allowCancel: event.currentTarget.checked } } : current)} /> Allow cancel</label>
           </div>}
           {round.questions.map((question, questionIndex) => (

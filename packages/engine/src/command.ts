@@ -22,8 +22,8 @@ export type Command =
       type: "turn.pass";
       playerId: PlayerId;
       questionId: QuestionId;
-      targetPlayerId?: PlayerId;
     }
+  | { type: "turn.hostPass"; questionId: QuestionId; targetPlayerId?: PlayerId }
   | { type: "turn.cancel"; playerId: PlayerId; questionId: QuestionId }
   | {
       type: "hint.vote";
@@ -36,8 +36,10 @@ export type Command =
       type: "judge.decide";
       playerId: PlayerId;
       questionId?: QuestionId;
+      submittedAt?: number;
       correct: boolean;
     }
+  | { type: "question.void"; questionId: QuestionId }
   | {
       type: "host.scoreAdjust";
       playerId: PlayerId;

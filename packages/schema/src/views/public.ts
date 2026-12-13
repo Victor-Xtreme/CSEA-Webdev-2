@@ -7,6 +7,7 @@ export const PublicViewSchema = z
     roomName: z.string(),
     revision: z.number().int().nonnegative(),
     phase: z.enum(["lobby", "running", "paused", "ended"]),
+    leaderboardVisible: z.boolean(),
     round: z
       .object({
         id: z.string(),
@@ -43,9 +44,10 @@ export const PublicViewSchema = z
           .object({
             playerId: z.string(),
             passCount: z.number().int().nonnegative(),
-            maxPasses: z.number().int().nonnegative(),
+            maxPasses: z.number().int().min(-1),
             passTo: z.array(z.enum(["random", "selected"])),
             allowCancel: z.boolean(),
+            awaitingHostPass: z.boolean(),
           })
           .strict()
           .nullable(),

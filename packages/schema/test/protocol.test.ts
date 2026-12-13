@@ -13,7 +13,7 @@ describe("client messages", () => {
     { type: "player.buzz", data: { questionId: q } },
     { type: "player.hintVote", data: { questionId: q, hintIndex: 0 } },
     { type: "player.pass", data: { questionId: q } },
-    { type: "player.pass", data: { questionId: q, targetPlayerId: "p2" } },
+    { type: "host.chooseNextTurn", data: { questionId: q, targetPlayerId: "p2" } },
     { type: "player.cancelTurn", data: { questionId: q } },
     { type: "host.command", data: { command: "cancelQuestion", questionId: q } },
     { type: "host.command", data: { command: "advance" } },

@@ -63,7 +63,8 @@ describe("regressions", () => {
 
   it("measures round-robin elapsed time from the start of the turn", () => {
     let state = run(withPlayers(roundRobinOnly()), { type: "game.start" }, 10);
-    state = run(state, { type: "turn.pass", playerId: "p1", targetPlayerId: "p2" }, 5000);
+    state = run(state, { type: "turn.pass", playerId: "p1" }, 5000);
+    state = run(state, { type: "turn.hostPass", targetPlayerId: "p2" }, 5000);
     state = run(state, { type: "answer.submit", playerId: "p2", answer: "299792" }, 7000);
     expect(state.questionRun?.attempts.p2?.elapsedMs).toBe(2000);
   });
@@ -156,7 +157,7 @@ describe("image questions open late", () => {
     expect(early.effects).toContainEqual({
       type: "protocolError", playerId: "p1", code: "NOT_ACCEPTING_ANSWERS", message: expect.any(String),
     });
-    const passed = run(state, { type: "turn.pass", playerId: "p1", targetPlayerId: "p2" }, 1000);
+    const passed = run(state, { type: "turn.pass", playerId: "p1" }, 1000);
     expect(passed.questionRun?.currentPlayerId).toBe("p1");
     const open = run(state, answer("p1", "299792"), 3500);
     expect(open.questionRun?.attempts.p1?.elapsedMs).toBe(490);
@@ -251,10 +252,12 @@ describe("what the public view now says", () => {
     expect(projectPublic(state).question).toMatchObject({
       segment: "roundRobin", tiebreak: false, buzz: null,
       stakes: { ifCorrect: 10, ifIncorrect: -5 },
-      turn: { playerId: "p1", passCount: 0, maxPasses: 2, passTo: ["random", "selected"], allowCancel: true },
+      turn: { playerId: "p1", passCount: 0, maxPasses: 2, passTo: ["random", "selected"], allowCancel: true, awaitingHostPass: false },
       hintProgress: { total: 0, votes: 0, needed: 0 },
     });
-    state = run(state, { type: "turn.pass", playerId: "p1", targetPlayerId: "p2" }, 5000);
+    state = run(state, { type: "turn.pass", playerId: "p1" }, 5000);
+    expect(projectPublic(state).question?.turn?.awaitingHostPass).toBe(true);
+    state = run(state, { type: "turn.hostPass", targetPlayerId: "p2" }, 5000);
     expect(projectPublic(state).question).toMatchObject({
       stakes: { ifCorrect: 7, ifIncorrect: -3 },
       turn: { playerId: "p2", passCount: 1, maxPasses: 2 },

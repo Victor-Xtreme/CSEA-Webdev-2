@@ -64,10 +64,10 @@ export function DisplayRoom() {
           <div className="projector-progress"><span>{publicView.answeredCount} of {publicView.eligibleCount} answered</span><div>{publicView.players.map((player) => <span key={player.id} className={publicView.answeredPlayerIds.includes(player.id) ? "answered" : "not-answered"} title={player.displayName}>{player.displayName.slice(0, 1).toUpperCase()}</span>)}</div></div>
           {question.turn && <p className="projector-turn">{publicView.players.find((player) => player.id === question.turn?.playerId)?.displayName ?? "Player"} has the turn</p>}
           {question.buzz?.claimedBy && <p className="projector-turn">{publicView.players.find((player) => player.id === question.buzz?.claimedBy)?.displayName ?? "Player"} has the floor</p>}
-          <ProjectorLeaderboard rows={publicView.leaderboard} />
+          {publicView.leaderboardVisible && <ProjectorLeaderboard rows={publicView.leaderboard} />}
         </section>}
         {publicView.phase === "running" && !question && <section className="projector-center"><p className="projector-kicker">TIE-BREAK</p><h1>Waiting for the host’s decision</h1></section>}
-        {publicView.phase === "ended" && <section className="projector-finale"><p className="projector-kicker">FINAL LEADERBOARD</p><h1>{publicView.winnerPlayerId ? `${publicView.players.find((player) => player.id === publicView.winnerPlayerId)?.displayName ?? "A player"} wins!` : "That’s a wrap."}</h1><ProjectorLeaderboard rows={publicView.leaderboard} final /></section>}
+        {publicView.phase === "ended" && <section className="projector-finale"><p className="projector-kicker">{publicView.leaderboardVisible ? "FINAL LEADERBOARD" : "QUIZ COMPLETE"}</p><h1>{publicView.leaderboardVisible && publicView.winnerPlayerId ? `${publicView.players.find((player) => player.id === publicView.winnerPlayerId)?.displayName ?? "A player"} wins!` : "That’s a wrap."}</h1>{publicView.leaderboardVisible && <ProjectorLeaderboard rows={publicView.leaderboard} final />}</section>}
         {publicView.phase === "paused" && <section className="projector-center"><h1>We’ll be right back</h1><p>The host has paused the game.</p></section>}
         <AnswerRevealHistory reveals={publicView.revealedAnswers} />
       </>}

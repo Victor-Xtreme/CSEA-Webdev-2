@@ -22,6 +22,7 @@
 .segment-settings label { display: grid; gap: 4px; color: #aeb5c2; font-size: 11px; }
 .segment-settings .inline-check { display: flex; align-items: center; gap: 7px; }
 .inline-check input[type="checkbox"] { accent-color: #bba8ff; }
+.leaderboard-setting { display: flex; align-items: center; gap: 8px; margin: -10px 0 18px; color: #c8ccd5; font-size: 12px; font-weight: 600; }
 .options-editor legend { padding: 0 5px; color: #c8ccd5; font-size: 12px; font-weight: 600; }
 .option-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 9px; align-items: center; }
 .option-row label { display: flex; align-items: center; gap: 5px; color: #9ba3b1; font-size: 12px; }

@@ -9,6 +9,7 @@ export function starterQuiz(): Quiz {
   return {
     schemaVersion: 1,
     title: "My first quiz",
+    showLeaderboard: true,
     defaults: {
       timeLimitSec: 20,
       scoring: { correct: 10, incorrect: 0, noAnswer: 0, speed: { mode: "none" } },

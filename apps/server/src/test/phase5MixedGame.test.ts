@@ -151,11 +151,14 @@ describe("Phase 5 mixed-game flow", () => {
     expect(displayStore.getState().publicView?.question?.turn?.passTo).toEqual(["selected"]);
     const currentPlayerId = activeRoom.session.questionRun?.currentPlayerId;
     const passer = currentPlayerId === firstId ? first : second;
-    const targetClient = currentPlayerId === firstId ? second : first;
     const targetPlayerId = currentPlayerId === firstId ? secondId : firstId;
-    const pass = await passer.send({ type: "player.pass", data: { questionId: "turn-question", targetPlayerId } });
+    const pass = await passer.send({ type: "player.pass", data: { questionId: "turn-question" } });
     expect(pass.ok).toBe(true);
+    await waitUntil(() => activeRoom.session.questionRun?.awaitingHostPass === true, "Player pass was not handed to the host");
+    const chooseNext = await host.send({ type: "host.chooseNextTurn", data: { questionId: "turn-question", targetPlayerId } });
+    expect(chooseNext.ok).toBe(true);
     await waitUntil(() => activeRoom.session.questionRun?.currentPlayerId === targetPlayerId, "Selected pass did not change the turn");
+    const targetClient = currentPlayerId === firstId ? second : first;
     await answer(targetClient, "turn-question", true);
     await waitForQuestion("turn-question", "revealed");
     await waitUntil(() => hostStore.getState().hostView?.questionRun?.questionId === "turn-question" && hostStore.getState().hostView?.questionRun?.phase === "revealed" && hostStore.getState().hostView?.session.revision === activeRoom.session.revision, "Host view did not receive the completed round-robin question");
