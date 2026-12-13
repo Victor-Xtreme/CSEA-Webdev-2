@@ -216,6 +216,7 @@ export function HostDashboard() {
       <div className="page-heading">
         <div><p className="eyebrow">HOST STUDIO</p><h1>Your quizzes</h1><p className="lede">Shape a quiz, then open a live room for everyone to join.</p></div>
         <div className="heading-actions">
+          <Link className="button button-secondary" to="/history">Quiz history</Link>
           <label className="button button-secondary file-button">Import quiz file<input aria-label="Import quiz file" type="file" accept="application/json,.json" onChange={(event) => void importFile(event.currentTarget.files?.[0])} /></label>
           <button className="button button-primary" onClick={startNew}>New quiz</button>
         </div>

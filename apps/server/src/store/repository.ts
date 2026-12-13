@@ -1,4 +1,5 @@
-import type { Quiz, ResolvedQuiz } from "@quizroom/schema";
+import type { Attempt, LedgerEntry, Quiz, ResolvedQuiz, Session } from "@quizroom/schema";
+import { leaderboard } from "@quizroom/engine";
 import { randomUUID } from "node:crypto";
 
 export interface QuizRecord {
@@ -21,6 +22,20 @@ export interface SessionRecord {
   startedAt: Date | null;
   endedAt: Date | null;
   createdAt: Date;
+}
+
+export interface SessionPlayerRecord {
+  playerId: string;
+  name: string;
+  joinedAt: Date;
+  finalScore: number;
+  finalRank: number | null;
+}
+
+export interface SessionHistoryRecord extends SessionRecord {
+  players: SessionPlayerRecord[];
+  attempts: Array<Attempt & { roundId: string; questionId: string }>;
+  ledger: LedgerEntry[];
 }
 
 export interface AdminSessionSummary {
@@ -49,9 +64,12 @@ export interface ServerRepository {
   updateQuiz(hostId: string, quizId: string, definition: Quiz): Promise<QuizRecord | undefined>;
   deleteQuiz(hostId: string, quizId: string): Promise<boolean>;
   createSession(record: SessionRecord): Promise<void>;
+  hasSessionRoomCode(roomCode: string): Promise<boolean>;
+  persistSessionState(session: Session): Promise<void>;
   updateSessionMetadata(sessionId: string, metadata: Pick<SessionRecord, "status" | "startedAt" | "endedAt">): Promise<void>;
   listSessions(hostId: string): Promise<SessionRecord[]>;
   getSession(hostId: string, sessionId: string): Promise<SessionRecord | undefined>;
+  getSessionHistory(hostId: string, sessionId: string): Promise<SessionHistoryRecord | undefined>;
   getAdminSummary(): Promise<AdminRepositorySummary>;
   close(): Promise<void>;
 }
@@ -60,6 +78,7 @@ export class MemoryServerRepository implements ServerRepository {
   readonly hosts = new Map<string, string>();
   readonly quizzes = new Map<string, QuizRecord>();
   readonly sessions = new Map<string, SessionRecord>();
+  readonly sessionHistory = new Map<string, SessionHistoryRecord>();
 
   async createHost(id: string, tokenHash: string) {
     this.hosts.set(tokenHash, id);
@@ -106,6 +125,38 @@ export class MemoryServerRepository implements ServerRepository {
     this.sessions.set(record.id, structuredClone(record));
   }
 
+  async hasSessionRoomCode(roomCode: string) {
+    return [...this.sessions.values()].some((session) => session.roomCode === roomCode);
+  }
+
+  async persistSessionState(session: Session) {
+    const record = this.sessions.get(session.id);
+    if (!record) return;
+    const totals = new Map<string, number>();
+    for (const entry of session.ledger) {
+      if (!entry.voided) totals.set(entry.playerId, (totals.get(entry.playerId) ?? 0) + entry.points);
+    }
+    const eligibleIds = Object.keys(session.players).filter((id) => !session.kickedPlayerIds?.includes(id));
+    const rankByPlayer = new Map(leaderboard(session.ledger, eligibleIds).map((row) => [row.playerId, row.rank]));
+    const history: SessionHistoryRecord = {
+      ...record,
+      status: session.phase,
+      startedAt: session.startedAt === null ? null : new Date(session.startedAt),
+      endedAt: session.finishedAt === null ? null : new Date(session.finishedAt),
+      players: Object.values(session.players).map((player) => ({
+        playerId: player.id,
+        name: player.displayName,
+        joinedAt: new Date(player.joinedAt),
+        finalScore: totals.get(player.id) ?? 0,
+        finalRank: session.phase === "ended" ? rankByPlayer.get(player.id) ?? null : null,
+      })),
+      attempts: structuredClone(session.answerHistory ?? []),
+      ledger: structuredClone(session.ledger),
+    };
+    this.sessions.set(session.id, { ...record, status: history.status, startedAt: history.startedAt, endedAt: history.endedAt });
+    this.sessionHistory.set(session.id, history);
+  }
+
   async updateSessionMetadata(sessionId: string, metadata: Pick<SessionRecord, "status" | "startedAt" | "endedAt">) {
     const session = this.sessions.get(sessionId);
     if (session) this.sessions.set(sessionId, { ...session, ...structuredClone(metadata) });
@@ -118,6 +169,14 @@ export class MemoryServerRepository implements ServerRepository {
   async getSession(hostId: string, sessionId: string) {
     const session = this.sessions.get(sessionId);
     return session?.hostId === hostId ? session : undefined;
+  }
+
+  async getSessionHistory(hostId: string, sessionId: string) {
+    const session = await this.getSession(hostId, sessionId);
+    if (!session) return undefined;
+    return structuredClone(this.sessionHistory.get(sessionId) ?? {
+      ...session, players: [], attempts: [], ledger: [],
+    });
   }
 
   async getAdminSummary(): Promise<AdminRepositorySummary> {

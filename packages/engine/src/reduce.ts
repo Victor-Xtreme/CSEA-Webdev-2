@@ -449,6 +449,7 @@ function addAttempt(
     answer: raw,
     result,
     elapsedMs,
+    passDepth: run.passCount,
     ...(points !== undefined ? { points } : {}),
   };
   run.attempts[playerId] = attempt;

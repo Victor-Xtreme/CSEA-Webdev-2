@@ -99,11 +99,7 @@ export function createEffectRunner(options: EffectRunnerOptions) {
           break;
         case "persist":
           await options.store.put(session);
-          await options.repository?.updateSessionMetadata(session.id, {
-            status: session.phase,
-            startedAt: session.startedAt === null ? null : new Date(session.startedAt),
-            endedAt: session.finishedAt === null ? null : new Date(session.finishedAt),
-          });
+          await options.repository?.persistSessionState(session);
           break;
         case "protocolError":
           options.hub.publishPlayer(

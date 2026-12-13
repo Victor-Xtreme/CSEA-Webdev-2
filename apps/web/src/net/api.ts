@@ -1,5 +1,23 @@
 import type { Quiz } from "@quizroom/schema";
 
+export interface HostSessionSummary {
+  id: string;
+  quizId: string | null;
+  hostId: string;
+  roomCode: string;
+  quizSnapshot: import("@quizroom/schema").ResolvedQuiz;
+  status: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+}
+
+export interface HostSessionDetail extends HostSessionSummary {
+  players: Array<{ playerId: string; name: string; joinedAt: string; finalScore: number; finalRank: number | null }>;
+  attempts: Array<{ playerId: string; submittedAt: number; answer: string | string[] | boolean | number; result: "correct" | "incorrect" | "pending"; elapsedMs: number; passDepth?: number; points?: number; roundId: string; questionId: string }>;
+  ledger: Array<{ id: string; playerId: string; questionId: string | null; points: number; kind: string; reason?: string; voided: boolean; createdAt: number }>;
+}
+
 export interface QuizSummary {
   id: string;
   title: string;
@@ -68,4 +86,6 @@ export const hostApi = {
     return response.text();
   },
   createRoom: (token: string, quizId: string) => request<CreatedRoom>("/api/rooms", token, { method: "POST", body: JSON.stringify({ quizId }) }),
+  listSessions: (token: string) => request<HostSessionSummary[]>("/api/sessions", token),
+  getSession: (token: string, id: string) => request<HostSessionDetail>(`/api/sessions/${encodeURIComponent(id)}`, token),
 };

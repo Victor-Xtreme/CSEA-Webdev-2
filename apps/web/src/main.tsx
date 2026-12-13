@@ -9,6 +9,7 @@ import { PlayerRoom } from "./routes/PlayerRoom.js";
 import { DisplayRoom } from "./routes/DisplayRoom.js";
 import { SpectatorRoom } from "./routes/SpectatorRoom.js";
 import { AdminDashboard } from "./routes/AdminDashboard.js";
+import { HostHistory } from "./routes/HostHistory.js";
 import "./styles.css";
 
 function App() {
@@ -29,6 +30,8 @@ function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/host/:code" element={<HostRoom />} />
           <Route path="/host/*" element={<HostDashboard />} />
+          <Route path="/history" element={<HostHistory />} />
+          <Route path="/history/:id" element={<HostHistory />} />
           <Route path="/play" element={<JoinRoom />} />
           <Route path="/play/:code" element={<PlayerRoom />} />
           <Route path="/display/:code" element={<DisplayRoom />} />

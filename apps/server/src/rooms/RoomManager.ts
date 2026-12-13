@@ -7,6 +7,7 @@ import type { RoomStore } from "../store/types.js";
 
 export interface RoomManagerOptions {
   onRemove?: (roomCode: string) => void | Promise<void>;
+  isRoomCodeReserved?: (roomCode: string) => Promise<boolean>;
   endedRoomRetentionMs?: number;
   maxEndedRooms?: number;
   cleanupIntervalMs?: number;
@@ -37,7 +38,7 @@ export class RoomManager {
 
   async create(quiz: Quiz, hostId: string): Promise<Session> {
     let roomCode = generateRoomCode(this.random);
-    while (this.#rooms.has(roomCode) || (await this.store.get(roomCode)))
+    while (this.#rooms.has(roomCode) || (await this.store.get(roomCode)) || (await this.options.isRoomCodeReserved?.(roomCode)))
       roomCode = generateRoomCode(this.random);
     const session: Session = {
       id: randomUUID(),

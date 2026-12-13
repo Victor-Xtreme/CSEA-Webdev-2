@@ -28,6 +28,7 @@ export interface Attempt {
   answer: string | string[] | boolean | number;
   result: AttemptResult;
   elapsedMs: number;
+  passDepth?: number;
   points?: number;
 }
 

@@ -113,6 +113,7 @@ export function createApplication(options: { repository?: ServerRepository } = {
   });
   const rooms = new RoomManager(store, runEffects, Date.now, Math.random, {
     onRemove: (roomCode) => io.to(publicChannel(roomCode)).to(hostChannel(roomCode)).disconnectSockets(true),
+    isRoomCodeReserved: (roomCode) => repository.hasSessionRoomCode(roomCode),
   });
   const playerSockets = new Map<string, Set<string>>();
 

@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 5 done. Updated 2026-12-10 to match the code: views replace events (ADR-0005), question ids on every player message, and the other changes recorded in section 12.
+> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 5 done; Phase 6 in progress. Updated 2026-12-12 to record the first persistence and host-history implementation.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
@@ -859,8 +859,9 @@ Complete: the serialized room actor, in-memory room manager/store, Fastify and S
 
 ### Phase 6 — Persistence, history and analytics
 
-- Flush attempts and ledger at question close and game end; write `sessions` and `session_players` with the frozen snapshot.
-- History pages for hosts; per-question stats (percent correct, average response time, option distribution); per-player stats.
+- **In progress:** the effect runner now persists session status, frozen quiz snapshot metadata, player results, answer history, and the score ledger on each state change. Host session detail includes player scores, answers, and ledger history.
+- **In progress:** `/history` provides host session history with per-question correctness, average response time, option distribution, and per-player score/accuracy/response summaries.
+- Still to verify: PostgreSQL persistence through a complete game, including host judging, voided ledger entries, and the final session snapshot; add scenario coverage for the persistence boundary.
 - Resume-after-crash is not promised here; it comes with Redis in Phase 8.
 
 **Exit:** a finished game is fully reconstructable from the database, and editing the quiz afterwards does not change its history.

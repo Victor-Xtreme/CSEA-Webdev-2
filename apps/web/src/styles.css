@@ -388,6 +388,15 @@ main { color: var(--ink); }
 .answer-reveal-history ol { margin: 14px 0 0; padding-left: 20px; }
 .answer-reveal-history li { display: grid; gap: 5px; padding: 10px 0; border-bottom: 1px solid #eee4dd; font-size: 13px; }
 .answer-reveal-history li small { color: var(--muted-ink); }
+.history-session-list { margin: 0; padding: 0; list-style: none; }
+.history-session-list li { border-bottom: 1px solid #eee4dd; }
+.history-session-list a { display: grid; gap: 5px; padding: 14px 0; color: inherit; text-decoration: none; }
+.history-session-list a:hover strong { color: #9a6047; }
+.history-session-list span, .history-question > p { color: var(--muted-ink); font-size: 13px; }
+.history-question { padding: 16px 0; border-bottom: 1px solid #eee4dd; }
+.history-question h3 { margin-bottom: 6px; }
+.history-question details { margin-top: 10px; }
+.history-question summary { cursor: pointer; color: #9a6047; font-weight: 700; }
 .projector-answer-reveal { padding: 12px 15px; border-left: 4px solid #d7a18a; color: #76513f; background: #f8eee8; font-size: clamp(18px, 2.5vw, 26px); }
 @media (max-width: 760px) {
   .room-share-actions { align-items: center; }

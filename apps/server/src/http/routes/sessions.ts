@@ -18,7 +18,7 @@ export function registerSessionRoutes(
     const token = bearerToken(request.headers.authorization);
     const hostId = token ? await hostAuth.resolve(token) : undefined;
     if (!hostId) return reply.code(401).send({ error: "unauthorized" });
-    const session = await repository.getSession(hostId, request.params.id);
+    const session = await repository.getSessionHistory(hostId, request.params.id);
     return session ? session : reply.code(404).send({ error: "not_found" });
   });
 }
