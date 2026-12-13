@@ -10,6 +10,7 @@ export type Command =
   | { type: "game.resume" }
   | { type: "game.end" }
   | { type: "question.next" }
+  | { type: "question.skip"; questionId: QuestionId }
   | { type: "question.cancel"; questionId?: QuestionId; reason?: string }
   | {
       type: "answer.submit";

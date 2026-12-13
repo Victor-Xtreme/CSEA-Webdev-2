@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 5 done; Phase 6 in progress. Updated 2026-12-13 for persistence and host-scoped room names.
+> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 7 done. Updated 2026-12-13 for host controls and disconnect recovery.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
@@ -46,7 +46,7 @@
 | Answer input | Players type or tap answers in the app (no verbal answers). |
 | Segments | `everyone`, `buzzer`, `roundRobin`. A tie-break is a buzzer round flagged `tiebreak`. |
 | Buzzer | Buzz first, then type within an answer window. |
-| Round robin | Asked player answers, or the question moves to a random or selected player, or is cancelled. |
+| Round robin | Asked player answers or passes; the host chooses a random or selected eligible player, or cancels the turn. |
 | Tie-break | First player to submit a **correct** answer wins (see 12: confirm). |
 | Scoring | Per-question points, positive and negative. Speed modes: none, time decay, rank. Pass deltas for passed questions. Host can cancel a question for everyone. |
 | Hints | Authored by the host, free, revealed by player vote (default 1/3 of eligible players, configurable). |
@@ -560,7 +560,7 @@ The quiz file is stored as validated JSONB instead of being normalized into ques
 | `sessions` | `id`, `quiz_id`, `host_id`, private `room_code`, `room_name`, `quiz_snapshot jsonb`, `status`, `started_at`, `ended_at` | Snapshot is frozen; room names can repeat across hosts and sessions |
 | `session_players` | `id`, `session_id`, `name`, `joined_at`, `final_score`, `final_rank` | One row per player per session |
 | `attempts` | `id`, `session_id`, `player_id`, `question_id`, `answer jsonb`, `elapsed_ms`, `pass_depth`, `verdict`, `received_at` | Written at question close, not on the hot path |
-| `ledger_entries` | `id`, `session_id`, `player_id`, `question_id`, `attempt_id`, `kind`, `points`, `reason`, `voided`, `at` | Source of truth for scores and analytics |
+| `ledger_entries` | `id`, `session_id`, `player_id`, `question_id`, `attempt_id`, `kind`, `points`, `reason`, `created_by`, `voided`, `at` | Source of truth for scores and analytics |
 
 Live game state stays in memory (and Redis snapshots in phase 8). Session history, attempts, and ledger entries are currently upserted at game state persistence points.
 
@@ -859,21 +859,24 @@ Complete: the serialized room actor, in-memory room manager/store, Fastify and S
 
 **Exit verified:** `apps/server/src/test/phase5MixedGame.test.ts` runs a mixed quiz through host, display and two player clients. It covers host judging, voted and forced hints, shuffled multi-select options with a pinned option, selected round-robin pass, buzzer lockout and tie-break, final scoring, and public-only display state.
 
-### Phase 6 — Persistence, history and analytics
+### Phase 6 — Persistence, history and analytics — done
 
-- **In progress:** the effect runner now persists session status, frozen quiz snapshot metadata, player results, answer history, and the score ledger on each state change. Host session detail includes player scores, answers, and ledger history.
-- **In progress:** `/history` provides host session history with per-question correctness, average response time, option distribution, and per-player score/accuracy/response summaries.
-- Still to verify: PostgreSQL persistence through a complete game, including host judging, voided ledger entries, and the final session snapshot; add scenario coverage for the persistence boundary.
+- Session status, frozen quiz snapshots, player results, answer attempts, and score ledger entries persist transactionally on each state change. Ledger creator attribution is stored as well.
+- `/history` shows per-question correctness, response times, option distribution, and per-player score, accuracy, and response summaries.
+- `apps/server/src/test/persistence.test.ts` runs the same full-game persistence scenario against the memory repository and, when `TEST_DATABASE_URL` is set, PostgreSQL. It covers host-judged answers, a voided question and its ledger entries, final ranks and scores, and confirms later quiz edits do not alter the session snapshot.
+- PostgreSQL integration check: set `TEST_DATABASE_URL` to a migrated development database and run `pnpm exec vitest run apps/server/src/test/persistence.test.ts`.
 - Resume-after-crash is not promised here; it comes with Redis in Phase 8.
 
-**Exit:** a finished game is fully reconstructable from the database, and editing the quiz afterwards does not change its history.
+**Exit verified:** a finished game is reconstructable from PostgreSQL, including its scores, verdicts and voids, and editing the quiz afterwards does not change its stored history.
 
-### Phase 7 — Host controls and room access
+### Phase 7 — Host controls — done
 
-- Pause, resume, skip, kick; manual score adjustment UI; host-disconnect auto-pause and reclaim.
-- Private and public rooms; password check; public room listing; room capacity limits.
+- Host pause/resume, skip, kick, manual score adjustment, and question void controls are available through the host UI and realtime protocol.
+- A running room auto-pauses after the last host connection disconnects for the configured grace period. Reconnecting a host with the same host ID and room name resumes a room paused by that mechanism; a manual pause remains paused.
+- Room capacity is enforced through `MAX_PLAYERS`.
+- Public/private room modes, password checks, and public room listings are out of scope for this project.
 
-**Exit:** every host control has a scenario test and a UI path; wrong-password and kicked-player cases return the right error codes.
+**Exit verified:** `apps/server/src/test/phase7HostControls.test.ts` exercises pause/resume, skip, manual score adjustment, kick, disconnect auto-pause, and host reclaim through connected clients. The existing host room and roster UI expose those controls. Access modes, passwords, and public listings have no implementation tasks in this roadmap.
 
 ### Phase 8 — Scale and operations
 

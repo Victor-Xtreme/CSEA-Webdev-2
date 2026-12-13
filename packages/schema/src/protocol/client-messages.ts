@@ -62,12 +62,16 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     "host.command",
     z
       .object({
-        command: z.enum(["start", "advance", "pause", "resume", "end", "cancelQuestion"]),
-        // Names the question a command is meant for. Required for cancelQuestion in practice.
+        command: z.enum(["start", "advance", "pause", "resume", "skip", "end", "cancelQuestion"]),
+        // Names the question a command is meant for. Required for skip and cancelQuestion.
         questionId: questionId.optional(),
         expectedRevision: z.number().int().optional(),
       })
-      .strict(),
+      .strict()
+      .superRefine((data, context) => {
+        if ((data.command === "skip" || data.command === "cancelQuestion") && !data.questionId)
+          context.addIssue({ code: "custom", path: ["questionId"], message: "questionId is required for this command" });
+      }),
   ),
   message(
     "host.kickPlayer",

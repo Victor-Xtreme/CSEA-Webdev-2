@@ -846,6 +846,19 @@ export function reduce(
       if (session.phase !== "running") break;
       changed = nextQuestion(session, effects, now, random);
       break;
+    case "question.skip": {
+      const active = run();
+      if (
+        session.phase !== "running" ||
+        !active ||
+        active.questionId !== command.questionId ||
+        isStaleHostCommand(effects, active, command.questionId)
+      ) break;
+      cancelQuestion(session, effects, now, "skipped by host");
+      voidQuestionForEveryone(session, active.questionId, now);
+      changed = nextQuestion(session, effects, now, random);
+      break;
+    }
     case "question.cancel":
       if (
         session.phase !== "running" ||
@@ -860,7 +873,11 @@ export function reduce(
       const questionExists = session.quiz.rounds.some((item) => item.questions.some((candidate) => candidate.id === command.questionId));
       if (!questionExists || isQuestionVoided(session, command.questionId)) break;
       const active = run();
-      if (session.phase === "running" && active?.questionId === command.questionId)
+      if (
+        session.phase === "running" &&
+        active?.questionId === command.questionId &&
+        !["revealed", "cancelled"].includes(active.phase)
+      )
         cancelQuestion(session, effects, now, "voided by host");
       voidQuestionForEveryone(session, command.questionId, now);
       changed = true;

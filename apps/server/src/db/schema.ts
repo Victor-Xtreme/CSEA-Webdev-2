@@ -95,6 +95,7 @@ export const ledgerEntries = pgTable(
     kind: text("kind").$type<LedgerEntry["kind"]>().notNull(),
     points: real("points").notNull(),
     reason: text("reason"),
+    createdBy: text("created_by").$type<LedgerEntry["createdBy"]>().notNull().default("engine"),
     voided: boolean("voided").notNull().default(false),
     at: timestamp("at", { withTimezone: true }).notNull(),
   },

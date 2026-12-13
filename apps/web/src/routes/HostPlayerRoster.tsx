@@ -9,6 +9,8 @@ interface HostPlayerRosterProps {
 export function HostPlayerRoster({ hostView, onSend }: HostPlayerRosterProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>();
   const [kickConfirmationId, setKickConfirmationId] = useState<string>();
+  const [adjustmentPoints, setAdjustmentPoints] = useState("");
+  const [adjustmentReason, setAdjustmentReason] = useState("");
   const view = hostView?.public;
   const selectedPlayer = hostView?.players.find(({ id }) => id === selectedPlayerId);
   const answers = hostView?.answerHistory.filter(({ playerId }) => playerId === selectedPlayerId) ?? [];
@@ -120,6 +122,20 @@ export function HostPlayerRoster({ hostView, onSend }: HostPlayerRosterProps) {
           ) : (
             <p className="muted">No score entries yet.</p>
           )}
+          <h3>Adjust score</h3>
+          <form className="score-adjustment-form" onSubmit={(event) => {
+            event.preventDefault();
+            const points = Number(adjustmentPoints);
+            const reason = adjustmentReason.trim();
+            if (!adjustmentPoints || !Number.isFinite(points) || !reason) return;
+            void onSend({ type: "host.adjustScore", data: { playerId: selectedPlayer.id, points, reason } });
+            setAdjustmentPoints("");
+            setAdjustmentReason("");
+          }}>
+            <label>Points<input type="number" step="any" value={adjustmentPoints} onChange={(event) => setAdjustmentPoints(event.currentTarget.value)} required /></label>
+            <label>Reason<input type="text" maxLength={200} value={adjustmentReason} onChange={(event) => setAdjustmentReason(event.currentTarget.value)} required /></label>
+            <button className="button button-secondary" type="submit" disabled={!adjustmentPoints || !adjustmentReason.trim()}>Apply adjustment</button>
+          </form>
         </section>
       )}
     </aside>

@@ -24,13 +24,13 @@ export function HostRoom() {
     return () => roomConnection.disconnect();
   }, [hostId, routeHostId, roomName]);
 
-  async function command(commandName: "start" | "advance" | "end") {
+  async function command(commandName: "start" | "advance" | "pause" | "resume" | "skip" | "end", questionId?: string) {
     if (!connection || !hostView) return;
     setActionError("");
     try {
       const ack = await connection.send({
         type: "host.command",
-        data: { command: commandName, expectedRevision: hostView.session.revision },
+        data: { command: commandName, ...(questionId ? { questionId } : {}), expectedRevision: hostView.session.revision },
       });
       if (!ack.ok) setActionError(ack.message ?? "Host action was rejected");
     } catch (failure) {
@@ -128,6 +128,12 @@ export function HostRoom() {
             <div className="host-actions">
               {controls?.canStart && <button className="button button-primary" disabled={view.players.length === 0} onClick={() => void command("start")}>Start game</button>}
               {controls?.canAdvance && <button className="button button-primary" onClick={() => void command("advance")}>Next question</button>}
+              {controls?.canSkip && view.question && <button className="button button-secondary" onClick={() => {
+                if (window.confirm("Skip this question for everyone? Its score entries will be voided."))
+                  void command("skip", view.question!.content.questionId);
+              }}>Skip question</button>}
+              {controls?.canPause && <button className="button button-secondary" onClick={() => void command("pause")}>Pause game</button>}
+              {controls?.canResume && <button className="button button-primary" onClick={() => void command("resume")}>Resume game</button>}
               {view.phase === "running" && <button className="button button-secondary" onClick={() => void command("end")}>End game</button>}
             </div>
             {hostView?.session.tieBreakStalemate && <section className="tie-resolution"><h2>Tie-break decision</h2><p className="muted">No eligible player won the tie-break. Select a winner or end the game without one.</p>

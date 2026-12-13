@@ -10,8 +10,8 @@ Question types: multiple choice, true/false, written answer, numeric. Round type
 |---|---|
 | `packages/schema`: quiz format, views, protocol | done |
 | `packages/engine`: grading, scoring, game logic, projections | done |
-| `apps/server`: rooms, sockets, REST API, Postgres metadata | Phases 3–5 done; Phase 6 persistence/history in progress |
-| `apps/web`: host, player, spectator and display screens | Phases 4–5 done; Phase 6 host history in progress |
+| `apps/server`: rooms, sockets, REST API, Postgres metadata | Phases 3–7 done |
+| `apps/web`: host, player, spectator and display screens | Phases 4–7 done |
 
 The plan and the reasoning behind it are in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

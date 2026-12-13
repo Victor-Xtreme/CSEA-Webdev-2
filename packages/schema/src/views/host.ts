@@ -129,6 +129,7 @@ export const HostViewSchema = z
       .object({
         canStart: z.boolean(),
         canAdvance: z.boolean(),
+        canSkip: z.boolean(),
         canPause: z.boolean(),
         canResume: z.boolean(),
         canCancelQuestion: z.boolean(),

@@ -12,6 +12,7 @@ export const config = Object.freeze({
   port: integerEnv("PORT", 3000, 1, 65535),
   databaseUrl: process.env.DATABASE_URL ?? "postgres://quizroom:quizroom@localhost:5432/quizroom",
   maxPlayers: integerEnv("MAX_PLAYERS", 100, 1, 1000),
+  hostDisconnectGraceMs: integerEnv("HOST_DISCONNECT_GRACE_MS", 5000, 100, 60_000),
   rateLimitWindowMs: integerEnv("RATE_LIMIT_WINDOW_MS", 10_000, 100, 600_000),
   rateLimitMax: integerEnv("RATE_LIMIT_MAX", 30, 1, 10_000),
 });

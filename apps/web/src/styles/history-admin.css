@@ -15,6 +15,9 @@
 .kick-button, .kick-confirmation { margin-left: auto; }
 .kick-confirmation { display: inline-flex; gap: 5px; }
 .ledger-voided { color: #91847c !important; text-decoration: line-through; }
+.score-adjustment-form { display: grid; gap: 10px; }
+.score-adjustment-form label { display: grid; gap: 5px; color: var(--muted-ink); font-size: 12px; }
+.score-adjustment-form input { width: min(100%, 260px); padding: 8px 9px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink); background: white; font: inherit; }
 .answer-reveal-history { margin: 18px 0; padding: 14px 16px; border: 1px solid #e7d4c7; border-radius: 4px; color: #4f4038; background: var(--surface); }
 .answer-reveal-history summary { color: #9a6047; font-weight: 700; cursor: pointer; }
 .answer-reveal-history ol { margin: 14px 0 0; padding-left: 20px; }

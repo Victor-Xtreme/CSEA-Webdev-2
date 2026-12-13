@@ -304,6 +304,7 @@ export function projectHost(session: Session): HostView {
       canAdvance:
         session.phase === "running" &&
         Boolean(run && ["revealed", "cancelled"].includes(run.phase)),
+      canSkip: session.phase === "running" && Boolean(run),
       canPause: session.phase === "running",
       canResume: session.phase === "paused",
       canCancelQuestion: session.phase === "running" && Boolean(run),

@@ -175,9 +175,10 @@ describe("Phase 5 mixed-game flow", () => {
     await waitUntil(() => activeRoom.session.questionRun?.isTiebreak === true, "Buzzer round was not marked as a tie-break");
     expect([firstId, secondId].map((playerId) => activeRoom.session.ledger.filter((entry) => entry.playerId === playerId && !entry.voided).reduce((sum, entry) => sum + entry.points, 0))).toEqual([30, 30]);
     await waitUntil(() => displayStore.getState().publicView?.question?.tiebreak === true, "Projector did not show the tie-break state");
+    await waitUntil(() => firstStore.getState().privateView?.canBuzz === true, "First player did not receive buzzer eligibility");
     const firstBuzz = await first.send({ type: "player.buzz", data: { questionId: "buzz-question" } });
     expect(firstBuzz.ok).toBe(true);
-    await waitUntil(() => activeRoom.session.questionRun?.segmentPhase === "buzzAnswering", "First buzzer did not receive the floor");
+    await waitUntil(() => activeRoom.session.questionRun?.segmentPhase === "buzzAnswering", `First buzzer did not receive the floor: ${JSON.stringify({ run: activeRoom.session.questionRun, players: activeRoom.session.players })}`);
     await answer(first, "buzz-question", false);
     await waitUntil(() => activeRoom.session.questionRun?.lockedOutPlayerIds?.includes(firstId) === true, "Wrong buzzer answer did not lock the player out");
     const secondBuzz = await second.send({ type: "player.buzz", data: { questionId: "buzz-question" } });

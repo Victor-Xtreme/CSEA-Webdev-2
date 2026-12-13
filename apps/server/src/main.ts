@@ -90,7 +90,7 @@ export interface QuizroomServer {
   close(): Promise<void>;
 }
 
-export function createApplication(options: { repository?: ServerRepository } = {}): QuizroomServer {
+export function createApplication(options: { repository?: ServerRepository; hostDisconnectGraceMs?: number } = {}): QuizroomServer {
   const repository = options.repository ?? new MemoryServerRepository();
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
   const io = new SocketIOServer(app.server, {
@@ -100,6 +100,9 @@ export function createApplication(options: { repository?: ServerRepository } = {
   const scheduler = new SystemScheduler();
   const store = new MemoryRoomStore();
   const hub = new SocketHub(io);
+  const hostSockets = new Map<string, Set<string>>();
+  const hostDisconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const autoPausedRooms = new Set<string>();
   const hostIdentity = new HostIdentity(repository);
   const resumeTokens = new ResumeTokens();
   const limiter = new RateLimiter(
@@ -114,9 +117,55 @@ export function createApplication(options: { repository?: ServerRepository } = {
     log: (level, message, context) => logger[level](message, context),
   });
   const rooms = new RoomManager(store, runEffects, Date.now, Math.random, {
-    onRemove: (roomCode) => io.to(publicChannel(roomCode)).to(hostChannel(roomCode)).disconnectSockets(true),
+    onRemove: (roomCode) => {
+      const timer = hostDisconnectTimers.get(roomCode);
+      if (timer) clearTimeout(timer);
+      hostDisconnectTimers.delete(roomCode);
+      hostSockets.delete(roomCode);
+      autoPausedRooms.delete(roomCode);
+      io.to(publicChannel(roomCode)).to(hostChannel(roomCode)).disconnectSockets(true);
+    },
   });
   const playerSockets = new Map<string, Set<string>>();
+
+  function trackHostSocket(roomCode: string, socketId: string) {
+    const timer = hostDisconnectTimers.get(roomCode);
+    if (timer) clearTimeout(timer);
+    hostDisconnectTimers.delete(roomCode);
+    const sockets = hostSockets.get(roomCode) ?? new Set<string>();
+    sockets.add(socketId);
+    hostSockets.set(roomCode, sockets);
+  }
+
+  function untrackHostSocket(roomCode: string, socketId: string) {
+    const sockets = hostSockets.get(roomCode);
+    sockets?.delete(socketId);
+    if (sockets?.size) return;
+    hostSockets.delete(roomCode);
+    const room = rooms.get(roomCode);
+    if (!room || room.session.phase !== "running") return;
+    const timer = setTimeout(() => {
+      hostDisconnectTimers.delete(roomCode);
+      if (hostSockets.get(roomCode)?.size || room.session.phase !== "running") return;
+      void room.dispatch({ type: "game.pause" }).then(async () => {
+        if (room.session.phase !== "paused") return;
+        if (hostSockets.get(roomCode)?.size) await room.dispatch({ type: "game.resume" });
+        else autoPausedRooms.add(roomCode);
+      }).catch((error: unknown) => logger.error("host disconnect pause failed", {
+        roomCode,
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    }, options.hostDisconnectGraceMs ?? config.hostDisconnectGraceMs);
+    timer.unref?.();
+    hostDisconnectTimers.set(roomCode, timer);
+  }
+
+  async function reclaimHost(roomCode: string, socketId: string) {
+    if (!autoPausedRooms.delete(roomCode)) return;
+    if (!hostSockets.get(roomCode)?.has(socketId)) return;
+    const room = rooms.get(roomCode);
+    if (room?.session.phase === "paused") await room.dispatch({ type: "game.resume" });
+  }
 
   app.get("/healthz", async () => healthResponse());
   app.get("/metrics", async () => ({
@@ -153,26 +202,35 @@ export function createApplication(options: { repository?: ServerRepository } = {
         return;
       }
       state = { roomCode: room.session.roomCode, identity: { role: "host" } };
-      void Promise.resolve(
-        socket.join(hostChannel(room.session.roomCode)),
-      ).then(() => {
+      trackHostSocket(room.session.roomCode, socket.id);
+      void (async () => {
+        await socket.join(hostChannel(room.session.roomCode));
+        await reclaimHost(room.session.roomCode, socket.id);
+        const currentRoom = rooms.get(room.session.roomCode);
+        if (!currentRoom || !socket.connected) return;
         send(socket, {
           type: "room.joined",
-          data: { role: "host", revision: room.session.revision },
+          data: { role: "host", revision: currentRoom.session.revision },
         });
         send(socket, {
           type: "view.public",
           data: {
-            revision: room.session.revision,
-            view: projectPublic(room.session),
+            revision: currentRoom.session.revision,
+            view: projectPublic(currentRoom.session),
           },
         });
         send(socket, {
           type: "view.host",
           data: {
-            revision: room.session.revision,
-            view: projectHost(room.session),
+            revision: currentRoom.session.revision,
+            view: projectHost(currentRoom.session),
           },
+        });
+      })().catch((error: unknown) => {
+        untrackHostSocket(room.session.roomCode, socket.id);
+        logger.error("host connection setup failed", {
+          socketId: socket.id,
+          error: error instanceof Error ? error.message : String(error),
         });
       });
     }
@@ -206,6 +264,7 @@ export function createApplication(options: { repository?: ServerRepository } = {
 
     socket.on("disconnect", () => {
       limiter.forget(socket.id);
+      if (state?.identity.role === "host") untrackHostSocket(state.roomCode, socket.id);
       if (!state?.playerId) return;
       const key = `${state.roomCode}:${state.playerId}`;
       const sockets = playerSockets.get(key);
@@ -443,6 +502,10 @@ export function createApplication(options: { repository?: ServerRepository } = {
       rooms.close();
       scheduler.close();
       await io.close();
+      for (const timer of hostDisconnectTimers.values()) clearTimeout(timer);
+      hostDisconnectTimers.clear();
+      hostSockets.clear();
+      autoPausedRooms.clear();
       await app.close();
       await repository.close();
     },

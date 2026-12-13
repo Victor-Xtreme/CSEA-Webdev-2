@@ -140,6 +140,7 @@ export class PostgresRepository implements ServerRepository {
         kind: entry.kind,
         points: entry.points,
         reason: entry.reason ?? null,
+        createdBy: entry.createdBy,
         voided: entry.voided,
         at: new Date(entry.createdAt),
       }));
@@ -149,6 +150,7 @@ export class PostgresRepository implements ServerRepository {
           voided: sql`excluded.voided`,
           points: sql`excluded.points`,
           reason: sql`excluded.reason`,
+          createdBy: sql`excluded.created_by`,
         },
       });
     });
@@ -175,9 +177,9 @@ export class PostgresRepository implements ServerRepository {
     const session = await this.getSession(hostId, sessionId);
     if (!session) return undefined;
     const [players, attempts, ledger] = await Promise.all([
-      this.db.select().from(schema.sessionPlayers).where(eq(schema.sessionPlayers.sessionId, sessionId)),
-      this.db.select().from(schema.attempts).where(eq(schema.attempts.sessionId, sessionId)),
-      this.db.select().from(schema.ledgerEntries).where(eq(schema.ledgerEntries.sessionId, sessionId)),
+      this.db.select().from(schema.sessionPlayers).where(eq(schema.sessionPlayers.sessionId, sessionId)).orderBy(schema.sessionPlayers.joinedAt, schema.sessionPlayers.playerId),
+      this.db.select().from(schema.attempts).where(eq(schema.attempts.sessionId, sessionId)).orderBy(schema.attempts.receivedAt, schema.attempts.id),
+      this.db.select().from(schema.ledgerEntries).where(eq(schema.ledgerEntries.sessionId, sessionId)).orderBy(schema.ledgerEntries.at, schema.ledgerEntries.id),
     ]);
     const ledgerRows = ledger.map((entry) => ({
       id: entry.id,
@@ -188,7 +190,7 @@ export class PostgresRepository implements ServerRepository {
       points: entry.points,
       ...(entry.reason ? { reason: entry.reason } : {}),
       createdAt: entry.at.getTime(),
-      createdBy: entry.kind === "adjustment" ? "host" as const : "engine" as const,
+      createdBy: entry.createdBy,
       voided: entry.voided,
     }));
     return {

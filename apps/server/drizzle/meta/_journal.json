@@ -15,6 +15,13 @@
       "when": 1797150132299,
       "tag": "0001_host_ids_and_room_names",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797177723738,
+      "tag": "0002_stale_misty_knight",
+      "breakpoints": true
     }
   ]
 }

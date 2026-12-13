@@ -1,0 +1,1 @@
+ALTER TABLE "ledger_entries" ADD COLUMN "created_by" text DEFAULT 'engine' NOT NULL;

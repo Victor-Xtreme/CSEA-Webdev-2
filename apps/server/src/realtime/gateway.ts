@@ -71,6 +71,8 @@ function toCommand(
           return { type: "game.pause" };
         case "resume":
           return { type: "game.resume" };
+        case "skip":
+          return { type: "question.skip", questionId: message.data.questionId ?? "" };
         case "end":
           return { type: "game.end" };
         case "cancelQuestion":
