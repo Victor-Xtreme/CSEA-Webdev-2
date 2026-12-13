@@ -184,7 +184,7 @@ function FinalAnswerLedger({ hostView, onSend }: { hostView?: NonNullable<Return
           if (window.confirm("Void this question for everyone? All points from it will be removed."))
             void onSend({ type: "host.voidQuestion", data: { questionId, expectedRevision: hostView.session.revision } });
         }}>Void question</button>}</div>
-        <ol>{answers.map((answer) => <li key={`${answer.playerId}:${answer.submittedAt}`}>
+        <ol>{answers.map((answer) => <li className={`final-ledger-answer-${answer.result}`} key={`${answer.playerId}:${answer.submittedAt}`}>
           <div><strong>{hostView.players.find((player) => player.id === answer.playerId)?.displayName ?? "Player"}</strong><span>{formatAnswer(answer.answer)}</span><small>{isVoided ? "Question voided · no points applied" : `${answer.result}${answer.points === undefined ? " · awaiting verdict" : ` · ${answer.points} points`}`}</small></div>
           <div className="judge-actions">
             <button className="text-button" disabled={isVoided} onClick={() => void onSend({ type: "host.judgeAnswer", data: { playerId: answer.playerId, questionId, submittedAt: answer.submittedAt, correct: true, expectedRevision: hostView.session.revision } })}>Mark correct</button>

@@ -66,6 +66,8 @@
 .final-ledger-heading h3 { margin: 0 0 10px; font-size: 15px; }
 .final-ledger-question ol { margin: 0; padding: 0; list-style: none; }
 .final-ledger-question li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #eee4dd; }
+.final-ledger-question li.final-ledger-answer-correct { border-left: 3px solid var(--success); background: var(--success-bg); }
+.final-ledger-question li.final-ledger-answer-incorrect { border-left: 3px solid var(--danger); background: var(--danger-bg); }
 .final-ledger-question li > div:first-child { display: grid; gap: 3px; color: var(--ink); }
 .final-ledger-question li small { color: var(--muted-ink); }
 .final-answer-ledger button:disabled { opacity: .45; cursor: not-allowed; }
