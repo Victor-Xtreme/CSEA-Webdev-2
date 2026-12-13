@@ -6,6 +6,10 @@ type QuizQuestion = QuizRound["questions"][number];
 export type EditorQuestionType = QuizQuestion["type"];
 export type EditorSegment = QuizRound["segment"];
 
+function FieldCaption({ children, help }: { children: string; help: string }) {
+  return <span className="builder-field-caption">{children}<span className="field-tooltip" tabIndex={0} role="img" aria-label={help} data-tooltip={help}>i</span></span>;
+}
+
 function numberDraft(value: string): number {
   return (value === "" ? "" : Number(value)) as unknown as number;
 }
@@ -86,10 +90,15 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
       <label className="field-label" htmlFor="quiz-title">Quiz title</label>
       <input id="quiz-title" value={quiz.title} maxLength={300} onChange={(event) => onChange({ ...quiz, title: event.currentTarget.value })} />
       <div className="settings-row">
-        <label>Question timer (seconds)<input type="number" min={1} max={3600} value={quiz.defaults?.timeLimitSec ?? 20} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, timeLimitSec: numberDraft(event.currentTarget.value) } })} /></label>
-        <label>Correct answer points<input type="number" value={quiz.defaults?.scoring?.correct ?? 10} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, correct: numberDraft(event.currentTarget.value) } } })} /></label>
-        <label>Incorrect answer points<input type="number" value={quiz.defaults?.scoring?.incorrect ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, incorrect: numberDraft(event.currentTarget.value) } } })} /></label>
-        <label>No answer points<input type="number" value={quiz.defaults?.scoring?.noAnswer ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, noAnswer: numberDraft(event.currentTarget.value) } } })} /></label>
+        <label><FieldCaption help="Default time allowed for each question. A round or question can override it.">Question timer (seconds)</FieldCaption><input type="number" min={1} max={3600} value={quiz.defaults?.timeLimitSec ?? 20} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, timeLimitSec: numberDraft(event.currentTarget.value) } })} /></label>
+        <label><FieldCaption help="Points awarded for a correct answer, unless a round or question overrides this value.">Correct answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.correct ?? 10} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, correct: numberDraft(event.currentTarget.value) } } })} /></label>
+        <label><FieldCaption help="Points awarded or deducted for an incorrect answer, unless a round or question overrides this value.">Incorrect answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.incorrect ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, incorrect: numberDraft(event.currentTarget.value) } } })} /></label>
+        <label><FieldCaption help="Points awarded when a player does not answer, unless a round or question overrides this value.">No answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.noAnswer ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, noAnswer: numberDraft(event.currentTarget.value) } } })} /></label>
+        <label><FieldCaption help="Randomizes multiple-choice option order for questions unless a round or question overrides this setting.">Shuffle answer options</FieldCaption>
+          <select value={quiz.defaults?.shuffleOptions === undefined ? "false" : String(quiz.defaults.shuffleOptions)} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, shuffleOptions: event.currentTarget.value === "true" } })}>
+            <option value="false">Keep authored order</option><option value="true">Shuffle</option>
+          </select>
+        </label>
       </div>
       {quiz.rounds.map((round, roundIndex) => (
         <section className="builder-round" key={round.id}>
@@ -106,43 +115,43 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
           <details className="question-advanced round-defaults">
             <summary>Round defaults (override quiz defaults)</summary>
             <div className="advanced-settings">
-              <label>Question timer in this round (seconds; blank uses the quiz default)
+              <label><FieldCaption help="Time allowed for each question in this round. Leave blank to use the quiz default.">Question timer (seconds)</FieldCaption>
                 <input type="number" min={1} max={3600} value={round.defaults?.timeLimitSec ?? ""} onChange={(event) => {
                   const value = event.currentTarget.value;
                   changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, timeLimitSec: value === "" ? undefined : Number(value) } }));
                 }} />
               </label>
-              <label>Correct answer points (blank uses the quiz default)
+              <label><FieldCaption help="Points for a correct answer in this round. Leave blank to use the quiz default.">Correct answer points</FieldCaption>
                 <input type="number" value={round.defaults?.scoring?.correct ?? ""} onChange={(event) => {
                   const value = event.currentTarget.value;
                   changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, scoring: { ...current.defaults?.scoring, correct: value === "" ? undefined : Number(value) } } }));
                 }} />
               </label>
-              <label>Incorrect answer points (blank uses the quiz default)
+              <label><FieldCaption help="Points awarded or deducted for a wrong answer in this round. Leave blank to use the quiz default.">Incorrect answer points</FieldCaption>
                 <input type="number" value={round.defaults?.scoring?.incorrect ?? ""} onChange={(event) => {
                   const value = event.currentTarget.value;
                   changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, scoring: { ...current.defaults?.scoring, incorrect: value === "" ? undefined : Number(value) } } }));
                 }} />
               </label>
-              <label>No answer points (blank uses the quiz default)
+              <label><FieldCaption help="Points for no answer in this round. Leave blank to use the quiz default.">No answer points</FieldCaption>
                 <input type="number" value={round.defaults?.scoring?.noAnswer ?? ""} onChange={(event) => {
                   const value = event.currentTarget.value;
                   changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, scoring: { ...current.defaults?.scoring, noAnswer: value === "" ? undefined : Number(value) } } }));
                 }} />
               </label>
-              <label>Votes needed as a share of players (blank uses the quiz default)
+              <label><FieldCaption help="Fraction of connected players who must vote before the next hint is revealed. Leave blank to use the quiz default.">Hint vote share</FieldCaption>
                 <input type="number" min={0.01} max={1} step={0.01} value={round.defaults?.hintVoting?.ratio ?? ""} onChange={(event) => {
                   const value = event.currentTarget.value;
                   changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, hintVoting: { ...current.defaults?.hintVoting, ratio: value === "" ? undefined : Number(value) } } }));
                 }} />
               </label>
-              <label>Minimum hint votes (blank uses the quiz default)
+              <label><FieldCaption help="Minimum number of votes needed to reveal a hint, even when the share threshold is lower. Leave blank to use the quiz default.">Minimum hint votes</FieldCaption>
                 <input type="number" min={1} step={1} value={round.defaults?.hintVoting?.minVotes ?? ""} onChange={(event) => {
                   const value = event.currentTarget.value;
                   changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, hintVoting: { ...current.defaults?.hintVoting, minVotes: value === "" ? undefined : Number(value) } } }));
                 }} />
               </label>
-              <label>Shuffle multiple-choice options
+              <label><FieldCaption help="Choose whether this round randomizes option order, keeps authored order, or follows the quiz default.">Shuffle answer options</FieldCaption>
                 <select value={round.defaults?.shuffleOptions === undefined ? "inherit" : String(round.defaults.shuffleOptions)} onChange={(event) => {
                   const value = event.currentTarget.value;
                   changeRound(roundIndex, (current) => ({ ...current, defaults: { ...current.defaults, shuffleOptions: value === "inherit" ? undefined : value === "true" } }));
@@ -193,7 +202,7 @@ function QuestionAdvanced({ question, onChange }: { question: QuizQuestion; onCh
     <details className="question-advanced">
       <summary>Advanced options</summary>
       <div className="advanced-settings">
-        <label>Image URL (optional; must use https://)
+        <label><FieldCaption help="Add an HTTPS image URL to show with the prompt. Provide an image description below for accessibility.">Question image URL</FieldCaption>
           <input type="url" value={question.prompt.image?.url ?? ""} placeholder="https://example.com/image.jpg" onChange={(event) => {
             const value = event.currentTarget.value;
             onChange((current) => ({
@@ -208,7 +217,7 @@ function QuestionAdvanced({ question, onChange }: { question: QuizQuestion; onCh
             }));
           }} />
         </label>
-        {question.prompt.image && <label>Image description for accessibility
+        {question.prompt.image && <label><FieldCaption help="Describe the image for players using screen readers.">Image description</FieldCaption>
           <input value={question.prompt.image.description} onChange={(event) => {
             const value = event.currentTarget.value;
             onChange((current) => current.prompt.image
@@ -216,37 +225,37 @@ function QuestionAdvanced({ question, onChange }: { question: QuizQuestion; onCh
               : current);
           }} />
         </label>}
-        <label>Question timer (seconds; blank uses the quiz default)
+        <label><FieldCaption help="Time allowed for this question. Leave blank to use the round default, then the quiz default.">Question timer (seconds)</FieldCaption>
           <input type="number" min={1} max={3600} value={question.settings?.timeLimitSec ?? ""} onChange={(event) => {
             const value = event.currentTarget.value;
             onChange((current) => ({ ...current, settings: { ...current.settings, timeLimitSec: value === "" ? undefined : Number(value) } }));
           }} />
         </label>
-        <label>Correct answer points (blank uses the quiz default)
+        <label><FieldCaption help="Points for a correct answer. Leave blank to use the round default, then the quiz default.">Correct answer points</FieldCaption>
           <input type="number" value={question.settings?.scoring?.correct ?? ""} onChange={(event) => {
             const value = event.currentTarget.value;
             onChange((current) => ({ ...current, settings: { ...current.settings, scoring: { ...current.settings?.scoring, correct: value === "" ? undefined : Number(value) } } }));
           }} />
         </label>
-        <label>Incorrect answer points (blank uses the quiz default)
+        <label><FieldCaption help="Points awarded or deducted for a wrong answer. Leave blank to use the round default, then the quiz default.">Incorrect answer points</FieldCaption>
           <input type="number" value={question.settings?.scoring?.incorrect ?? ""} onChange={(event) => {
             const value = event.currentTarget.value;
             onChange((current) => ({ ...current, settings: { ...current.settings, scoring: { ...current.settings?.scoring, incorrect: value === "" ? undefined : Number(value) } } }));
           }} />
         </label>
-        <label>No answer points (blank uses the quiz default)
+        <label><FieldCaption help="Points for no answer. Leave blank to use the round default, then the quiz default.">No answer points</FieldCaption>
           <input type="number" value={question.settings?.scoring?.noAnswer ?? ""} onChange={(event) => {
             const value = event.currentTarget.value;
             onChange((current) => ({ ...current, settings: { ...current.settings, scoring: { ...current.settings?.scoring, noAnswer: value === "" ? undefined : Number(value) } } }));
           }} />
         </label>
-        <label>Votes needed as a share of players (optional)
+        <label><FieldCaption help="Fraction of connected players who must vote before the next hint is revealed. Leave blank to inherit the round and quiz defaults.">Hint vote share</FieldCaption>
           <input type="number" min={0.01} max={1} step={0.01} value={question.settings?.hintVoting?.ratio ?? ""} onChange={(event) => {
             const value = event.currentTarget.value;
             onChange((current) => ({ ...current, settings: { ...current.settings, hintVoting: { ...current.settings?.hintVoting, ratio: value === "" ? undefined : Number(value) } } }));
           }} />
         </label>
-        <label>Minimum votes (optional)
+        <label><FieldCaption help="Minimum number of votes needed to reveal a hint. Leave blank to inherit the round and quiz defaults.">Minimum hint votes</FieldCaption>
           <input type="number" min={1} step={1} value={question.settings?.hintVoting?.minVotes ?? ""} onChange={(event) => {
             const value = event.currentTarget.value;
             onChange((current) => ({ ...current, settings: { ...current.settings, hintVoting: { ...current.settings?.hintVoting, minVotes: value === "" ? undefined : Number(value) } } }));

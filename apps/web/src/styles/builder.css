@@ -1,0 +1,44 @@
+.visual-builder input:not([type="checkbox"]), .visual-builder select, .visual-builder textarea { width: 100%; margin-top: 6px; padding: 10px 11px; border: 1px solid #ffffff24; border-radius: 8px; color: #edf0f5; background: #11151e; font: inherit; }
+.settings-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0 24px; }
+.settings-row label, .builder-round-heading label, .builder-question-heading label, .answer-control { color: #c8ccd5; font-size: 12px; font-weight: 600; }
+.builder-field-caption { display: flex; align-items: center; gap: 6px; }
+.field-tooltip { position: relative; display: inline-grid; width: 15px; height: 15px; place-items: center; border: 1px solid currentColor; border-radius: 50%; color: #9a887d; font-size: 10px; font-weight: 700; cursor: help; }
+.field-tooltip::after { position: absolute; z-index: 20; left: 50%; bottom: calc(100% + 8px); width: max-content; max-width: min(270px, 75vw); padding: 8px 10px; border: 1px solid #d9c9be; border-radius: 5px; color: #fffaf6; background: #493a33; box-shadow: 0 4px 14px #0003; content: attr(data-tooltip); font-size: 12px; font-weight: 400; line-height: 1.4; white-space: normal; opacity: 0; pointer-events: none; transform: translate(-50%, 3px); transition: opacity .12s, transform .12s; }
+.field-tooltip:hover::after, .field-tooltip:focus::after { opacity: 1; transform: translate(-50%, 0); }
+.visual-builder input[type="number"], .answer-entry input[type="number"] { width: 110px; max-width: 100%; }
+.builder-round { margin: 18px 0; padding: 15px; border: 1px solid #ffffff1b; border-radius: 12px; background: #171b26; }
+.builder-round-heading, .builder-question-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.builder-round-heading { margin-bottom: 12px; }
+.builder-round-heading label { flex: 1; }
+.builder-round-heading label input { display: block; max-width: 460px; }
+.builder-question { margin: 12px 0; padding: 14px; border: 1px solid #ffffff18; border-radius: 10px; background: #1d2331; }
+.builder-question h3 { margin: 0; color: #e6e8ee; font-size: 15px; }
+.builder-question-heading { margin-bottom: 12px; }
+.builder-question-heading select { width: auto; min-width: 130px; }
+.builder-question .field-label textarea { display: block; resize: vertical; min-height: 58px; }
+.answer-control { display: flex; max-width: 360px; flex-direction: column; margin-top: 10px; }
+.options-editor { margin: 14px 0 0; padding: 10px; border: 1px solid #ffffff1c; border-radius: 9px; }
+.segment-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 18px; padding: 12px; border-radius: 9px; background: #ffffff08; }
+.segment-settings label { display: grid; gap: 4px; color: #aeb5c2; font-size: 11px; }
+.segment-settings .inline-check { display: flex; align-items: center; gap: 7px; }
+.inline-check input[type="checkbox"] { accent-color: #bba8ff; }
+.options-editor legend { padding: 0 5px; color: #c8ccd5; font-size: 12px; font-weight: 600; }
+.option-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 9px; align-items: center; }
+.option-row label { display: flex; align-items: center; gap: 5px; color: #9ba3b1; font-size: 12px; }
+.option-row input[type="checkbox"] { accent-color: #bba8ff; }
+.visual-builder > .button { margin: 7px 8px 7px 0; }
+.editor-help { line-height: 1.5; }
+.file-button { position: relative; overflow: hidden; }
+.file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.text-button { border: 0; color: #c8ccd5; background: none; cursor: pointer; }
+.text-button.danger { color: #ff929a; }
+.button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+.status-line { margin: 18px 0 -18px; color: #bcc2cf; font-size: 14px; }
+.back-link { margin-top: 28px; color: #a6adbb; font-size: 14px; }
+@media (max-width: 760px) {
+  .site-header, main { width: min(100% - 32px, 1120px); }
+  .host-layout { grid-template-columns: 1fr; }
+  .page-heading { align-items: flex-start; flex-direction: column; }
+  .heading-actions { width: 100%; }
+  .editor-actions > * { flex: 1; }
+}
