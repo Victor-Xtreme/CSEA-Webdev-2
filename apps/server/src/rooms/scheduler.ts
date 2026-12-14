@@ -11,11 +11,18 @@ export class SystemScheduler implements Scheduler {
 
   schedule(id: string, at: number, callback: TimerCallback) {
     this.cancel(id);
-    const delay = Math.max(0, Math.min(2_147_000_000, at - Date.now()));
-    const timer = setTimeout(() => {
+    const fireWhenDue = () => {
+      const remaining = at - Date.now();
+      if (remaining > 0) {
+        const retry = setTimeout(fireWhenDue, Math.max(1, Math.min(2_147_000_000, remaining)));
+        this.#timers.set(id, retry);
+        return;
+      }
       this.#timers.delete(id);
       void callback();
-    }, delay);
+    };
+    const delay = Math.max(0, Math.min(2_147_000_000, at - Date.now()));
+    const timer = setTimeout(fireWhenDue, delay);
     this.#timers.set(id, timer);
   }
 

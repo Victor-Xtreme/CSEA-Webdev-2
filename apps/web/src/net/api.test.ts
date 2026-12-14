@@ -8,6 +8,7 @@ describe("host API client", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toContain("/api/rooms");
       expect(new Headers(init?.headers).get("x-host-id")).toBe("host-one");
+      expect(new Headers(init?.headers).get("x-room-route")).toBe("aG9zdC1vbmU.ZmluYWw");
       expect(JSON.parse(String(init?.body))).toEqual({ quizId: "quiz-1", roomName: "final" });
       return new Response(JSON.stringify({ hostId: "host-one", roomName: "final", sessionId: "session-1" }), { status: 201 });
     });

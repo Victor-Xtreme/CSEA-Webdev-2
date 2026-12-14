@@ -12,6 +12,7 @@ export class Room {
   #session: Session;
   #queue: Promise<void> = Promise.resolve();
   #closed = false;
+  #pendingCommands = 0;
 
   constructor(
     session: Session,
@@ -24,6 +25,10 @@ export class Room {
 
   get session(): Session {
     return this.#session;
+  }
+
+  get queueDepth(): number {
+    return this.#pendingCommands;
   }
 
   dispatch(command: Command): Promise<void> {
@@ -39,6 +44,7 @@ export class Room {
 
   #enqueue(command: Command, expectedRevision?: number): Promise<boolean> {
     if (this.#closed) return Promise.reject(new Error("Room is closed"));
+    this.#pendingCommands++;
     const task = this.#queue.then(async () => {
       if (
         expectedRevision !== undefined &&
@@ -51,7 +57,7 @@ export class Room {
         this.dispatch(next),
       );
       return true;
-    });
+    }).finally(() => { this.#pendingCommands--; });
     this.#queue = task.then(
       () => undefined,
       () => undefined,

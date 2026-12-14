@@ -1,4 +1,4 @@
-import type { Quiz } from "@quizroom/schema";
+import { roomRouteKey, type Quiz } from "@quizroom/schema";
 
 export interface HostSessionSummary {
   id: string;
@@ -84,7 +84,7 @@ export const hostApi = {
     if (!response.ok) throw new ApiError(`Could not export quiz (${response.status})`, response.status);
     return response.text();
   },
-  createRoom: (hostId: string, quizId: string, roomName: string) => request<CreatedRoom>("/api/rooms", hostId, { method: "POST", body: JSON.stringify({ quizId, roomName }) }),
+  createRoom: (hostId: string, quizId: string, roomName: string) => request<CreatedRoom>("/api/rooms", hostId, { method: "POST", headers: { "x-room-route": roomRouteKey(hostId, roomName) }, body: JSON.stringify({ quizId, roomName }) }),
   listSessions: (hostId: string) => request<HostSessionSummary[]>("/api/sessions", hostId),
   getSession: (hostId: string, id: string) => request<HostSessionDetail>(`/api/sessions/${encodeURIComponent(id)}`, hostId),
 };

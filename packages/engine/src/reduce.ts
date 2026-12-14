@@ -784,12 +784,14 @@ export function reduce(
       }
       session.phase = "paused";
       session.pauseStartedAt = now;
+      session.pauseReason = command.reason ?? "host";
       changed = true;
       break;
     }
     case "game.resume": {
       if (session.phase !== "paused") break;
       session.phase = "running";
+      delete session.pauseReason;
       const active = run();
       if (active && session.pauseStartedAt != null)
         active.openedAt += Math.max(0, now - session.pauseStartedAt);
@@ -822,6 +824,24 @@ export function reduce(
       }
       session.pauseStartedAt = null;
       changed = true;
+      break;
+    }
+    case "runtime.restore": {
+      const active = run();
+      const activeRound = round();
+      if (session.phase !== "running" || !active || active.phase !== "open" || !activeRound) break;
+      if (activeRound.segment === "buzzer") {
+        issueSchedule(session, effects, "question", active.hardDeadlineAt ?? active.deadlineAt);
+        if (active.segmentPhase === "buzzClaiming")
+          issueSchedule(session, effects, "buzzClaim", active.buzzClaimDeadlineAt ?? active.deadlineAt);
+        if (active.segmentPhase === "buzzAnswering")
+          issueSchedule(session, effects, "buzzAnswer", active.deadlineAt);
+      } else if (activeRound.segment === "roundRobin") {
+        if (active.currentPlayerId && !active.awaitingHostPass)
+          issueSchedule(session, effects, "turn", active.deadlineAt);
+      } else {
+        issueSchedule(session, effects, "question", active.deadlineAt);
+      }
       break;
     }
     case "game.end":

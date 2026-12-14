@@ -112,6 +112,7 @@ export interface Session {
   revision: number;
   tieBreakEligiblePlayerIds?: PlayerId[] | null;
   pauseStartedAt?: number | null;
+  pauseReason?: "host" | "hostDisconnected";
   kickedPlayerIds?: PlayerId[];
   tieBreakStalemate?: boolean;
   winnerPlayerId?: PlayerId | null;

@@ -1,5 +1,5 @@
 import { io, type Socket } from "socket.io-client";
-import { ClientMessageSchema, ServerMessageSchema, type ClientMessage, type ServerMessage } from "@quizroom/schema";
+import { ClientMessageSchema, ServerMessageSchema, roomRouteKey, type ClientMessage, type ServerMessage } from "@quizroom/schema";
 import { ClockSynchronizer } from "./clock.js";
 import { loadResumeToken, saveResumeToken } from "./reconnect.js";
 import { useRoomStore } from "./store.js";
@@ -36,6 +36,7 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
   let pingSentAt: number | undefined;
   const socket = io(options.serverUrl ?? serverUrl(), {
     path: "/socket.io",
+    query: { route: roomRouteKey(options.hostId, roomName) },
     autoConnect: false,
     reconnection: true,
     reconnectionAttempts: Infinity,

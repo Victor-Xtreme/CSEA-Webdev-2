@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import Fastify, { type FastifyInstance } from "fastify";
 import { Server as SocketIOServer, type Socket } from "socket.io";
+import { createAdapter } from "@socket.io/redis-adapter";
+import Redis from "ioredis";
 import { activePlayers, projectHost, projectPublic } from "@quizroom/engine";
 import {
   ClientMessageSchema,
@@ -19,6 +21,7 @@ import { registerSessionRoutes } from "./http/routes/sessions.js";
 import { registerAdminRoutes } from "./http/routes/admin.js";
 import { healthResponse } from "./http/routes/health.js";
 import { config } from "./config.js";
+import { Metrics } from "./observability/metrics.js";
 import { logger } from "./observability/logger.js";
 import { RateLimiter } from "./realtime/rateLimit.js";
 import {
@@ -33,14 +36,15 @@ import {
   publicChannel,
 } from "./realtime/channels.js";
 import { makePong } from "./realtime/timeSync.js";
-import { ResumeTokens } from "./realtime/resumeTokens.js";
+import { MemoryResumeTokenStore, RedisResumeTokenStore, ResumeTokens, type ResumeTokenStore } from "./realtime/resumeTokens.js";
 import { SocketHub } from "./realtime/socketHub.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import { SystemScheduler } from "./rooms/scheduler.js";
-import { MemoryRoomStore } from "./store/types.js";
+import { MemoryRoomStore, type RoomStore } from "./store/types.js";
 import { MemoryServerRepository, type ServerRepository } from "./store/repository.js";
 import { openDatabase } from "./db/client.js";
 import { PostgresRepository } from "./store/postgresRepository.js";
+import { RedisRoomStore } from "./store/redisRoomStore.js";
 
 type Ack = (result: unknown) => void;
 type SocketDispatchResult =
@@ -90,21 +94,48 @@ export interface QuizroomServer {
   close(): Promise<void>;
 }
 
-export function createApplication(options: { repository?: ServerRepository; hostDisconnectGraceMs?: number } = {}): QuizroomServer {
+export function createApplication(options: {
+  repository?: ServerRepository;
+  roomStore?: RoomStore;
+  socketAdapter?: ReturnType<typeof createAdapter>;
+  resumeTokenStore?: ResumeTokenStore;
+  instanceId?: string;
+  hostDisconnectGraceMs?: number;
+} = {}): QuizroomServer {
   const repository = options.repository ?? new MemoryServerRepository();
   const app = Fastify({ logger: false, bodyLimit: 1_000_000 });
+
+  // The web app is deployed separately from this API, so explicitly allow its
+  // configured origin for REST requests and browser preflights.
+  app.addHook("onRequest", (request, reply, done) => {
+    const origin = request.headers.origin;
+    if (origin && config.webOrigins.includes(origin.replace(/\/$/, ""))) {
+      reply.header("access-control-allow-origin", origin);
+      reply.header("vary", "Origin");
+    }
+    if (request.method === "OPTIONS") {
+      reply
+        .header("access-control-allow-methods", "GET,POST,PUT,DELETE,OPTIONS")
+        .header("access-control-allow-headers", "content-type,x-host-id,x-room-route")
+        .header("access-control-max-age", "600")
+        .code(204)
+        .send();
+      return;
+    }
+    done();
+  });
   const io = new SocketIOServer(app.server, {
     maxHttpBufferSize: 64 * 1024,
-    cors: { origin: false },
+    cors: { origin: config.webOrigins },
   });
+  if (options.socketAdapter) io.adapter(options.socketAdapter);
   const scheduler = new SystemScheduler();
-  const store = new MemoryRoomStore();
+  const store = options.roomStore ?? new MemoryRoomStore();
   const hub = new SocketHub(io);
   const hostSockets = new Map<string, Set<string>>();
   const hostDisconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const autoPausedRooms = new Set<string>();
   const hostIdentity = new HostIdentity(repository);
-  const resumeTokens = new ResumeTokens();
+  const resumeTokens = new ResumeTokens(options.resumeTokenStore ?? new MemoryResumeTokenStore());
   const limiter = new RateLimiter(
     config.rateLimitMax,
     config.rateLimitWindowMs,
@@ -117,12 +148,12 @@ export function createApplication(options: { repository?: ServerRepository; host
     log: (level, message, context) => logger[level](message, context),
   });
   const rooms = new RoomManager(store, runEffects, Date.now, Math.random, {
+    ownerId: options.instanceId ?? config.instanceId,
     onRemove: (roomCode) => {
       const timer = hostDisconnectTimers.get(roomCode);
       if (timer) clearTimeout(timer);
       hostDisconnectTimers.delete(roomCode);
       hostSockets.delete(roomCode);
-      autoPausedRooms.delete(roomCode);
       io.to(publicChannel(roomCode)).to(hostChannel(roomCode)).disconnectSockets(true);
     },
   });
@@ -147,10 +178,9 @@ export function createApplication(options: { repository?: ServerRepository; host
     const timer = setTimeout(() => {
       hostDisconnectTimers.delete(roomCode);
       if (hostSockets.get(roomCode)?.size || room.session.phase !== "running") return;
-      void room.dispatch({ type: "game.pause" }).then(async () => {
-        if (room.session.phase !== "paused") return;
-        if (hostSockets.get(roomCode)?.size) await room.dispatch({ type: "game.resume" });
-        else autoPausedRooms.add(roomCode);
+      void room.dispatch({ type: "game.pause", reason: "hostDisconnected" }).then(async () => {
+        if (room.session.pauseReason === "hostDisconnected" && hostSockets.get(roomCode)?.size)
+          await room.dispatch({ type: "game.resume" });
       }).catch((error: unknown) => logger.error("host disconnect pause failed", {
         roomCode,
         error: error instanceof Error ? error.message : String(error),
@@ -161,16 +191,22 @@ export function createApplication(options: { repository?: ServerRepository; host
   }
 
   async function reclaimHost(roomCode: string, socketId: string) {
-    if (!autoPausedRooms.delete(roomCode)) return;
     if (!hostSockets.get(roomCode)?.has(socketId)) return;
     const room = rooms.get(roomCode);
-    if (room?.session.phase === "paused") await room.dispatch({ type: "game.resume" });
+    if (room?.session.phase === "paused" && room.session.pauseReason === "hostDisconnected")
+      await room.dispatch({ type: "game.resume" });
   }
 
   app.get("/healthz", async () => healthResponse());
-  app.get("/metrics", async () => ({
-    ...metrics.snapshot(rooms.list().length, io.engine.clientsCount),
-  }));
+  app.addHook("onReady", async () => rooms.ready());
+  app.get("/metrics", async () => {
+    const activeRooms = rooms.list();
+    return metrics.snapshot(
+      activeRooms.length,
+      io.engine.clientsCount,
+      Object.fromEntries(activeRooms.map((session) => [session.roomCode, rooms.get(session.roomCode)?.queueDepth ?? 0])),
+    );
+  });
   app.post<{ Body: { hostId?: unknown } }>("/api/hosts", async (request, reply) => {
     const hostId = await hostIdentity.identify(typeof request.body?.hostId === "string" ? request.body.hostId : undefined);
     if (!hostId) return reply.code(400).send({ error: "invalid_host_id", message: "hostId must use 1–100 letters, numbers, dots, underscores, or hyphens and cannot be . or .." });
@@ -181,12 +217,7 @@ export function createApplication(options: { repository?: ServerRepository; host
   registerSessionRoutes(app, repository, hostIdentity);
   registerAdminRoutes(app, rooms, repository, io);
 
-  const metrics = {
-    snapshot: (roomCount: number, socketCount: number) => ({
-      activeRooms: roomCount,
-      connectedSockets: socketCount,
-    }),
-  };
+  const metrics = new Metrics();
 
   io.on("connection", async (socket) => {
     let state: SocketState | undefined;
@@ -241,6 +272,8 @@ export function createApplication(options: { repository?: ServerRepository; host
         state = next;
       })
         .then((result) => {
+          if (result.ok) metrics.acceptedMessage();
+          else metrics.rejectedMessage();
           acknowledge?.(result);
           if (result.ok && result.serverMessage)
             send(socket, result.serverMessage);
@@ -297,6 +330,13 @@ export function createApplication(options: { repository?: ServerRepository; host
         message: "Invalid client message",
       };
     const message = parsed.data;
+    const answerStartedAt = message.type === "player.answer" || message.type === "player.buzz"
+      ? Date.now()
+      : undefined;
+    const recordLatency = (result: SocketDispatchResult) => {
+      if (answerStartedAt !== undefined && result.ok) metrics.recordAnswerLatency(Date.now() - answerStartedAt);
+      return result;
+    };
 
     if (message.type === "room.join") {
       if (currentState)
@@ -348,7 +388,7 @@ export function createApplication(options: { repository?: ServerRepository; host
             message: "Room is full",
           };
         await socket.join(publicChannel(roomCode));
-        const resumeToken = resumeTokens.issue(roomCode, playerId);
+        const resumeToken = await resumeTokens.issue(roomCode, playerId);
         await socket.join(playerChannel(playerId));
         await joinPlayer(room, playerId, displayName);
         setState({
@@ -422,12 +462,12 @@ export function createApplication(options: { repository?: ServerRepository; host
       };
     const kickTargetIsInRoom = message.type === "host.kickPlayer" &&
       Object.hasOwn(room.session.players, message.data.playerId);
-    return dispatchClientMessage(
+      return dispatchClientMessage(
       room,
       message,
       currentState.identity,
       expectedRevision(message),
-    ).then((result) => {
+      ).then((result) => {
       if (
         result.ok &&
         kickTargetIsInRoom &&
@@ -440,7 +480,7 @@ export function createApplication(options: { repository?: ServerRepository; host
         }));
         io.in(playerChannel(message.data.playerId)).disconnectSockets(true);
       }
-      return result;
+      return recordLatency(result);
     });
   }
 
@@ -450,7 +490,7 @@ export function createApplication(options: { repository?: ServerRepository; host
     expectedRoomCode: string | undefined,
     setState: (next: SocketState) => void,
   ) {
-    const rebound = resumeTokens.resolve(token);
+    const rebound = await resumeTokens.resolve(token);
     const room = rebound && rooms.get(rebound.roomCode);
     if (
       !rebound ||
@@ -499,14 +539,15 @@ export function createApplication(options: { repository?: ServerRepository; host
     io,
     rooms,
     async close() {
+      await rooms.ready();
       rooms.close();
       scheduler.close();
       await io.close();
       for (const timer of hostDisconnectTimers.values()) clearTimeout(timer);
       hostDisconnectTimers.clear();
       hostSockets.clear();
-      autoPausedRooms.clear();
       await app.close();
+      await store.close?.();
       await repository.close();
     },
   };
@@ -516,12 +557,33 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-  const database = openDatabase(config.databaseUrl);
-  const server = createApplication({ repository: new PostgresRepository(database) });
+  const database = config.databaseUrl ? openDatabase(config.databaseUrl) : undefined;
+  const redis = config.redisUrl ? new Redis(config.redisUrl) : undefined;
+  const redisPublisher = redis?.duplicate();
+  const redisSubscriber = redisPublisher?.duplicate();
+  if (redis && redisPublisher && redisSubscriber)
+    await Promise.all([redis.ping(), redisPublisher.ping(), redisSubscriber.ping()]);
+  const server = createApplication({
+    repository: database ? new PostgresRepository(database) : new MemoryServerRepository(),
+    instanceId: config.instanceId,
+    ...(redis && redisPublisher && redisSubscriber
+      ? {
+          roomStore: new RedisRoomStore(redis, config.instanceId),
+          resumeTokenStore: new RedisResumeTokenStore(redis),
+          socketAdapter: createAdapter(redisPublisher, redisSubscriber),
+        }
+      : {}),
+  });
   await server.app.listen({ host: config.host, port: config.port });
-  logger.info("server listening", { host: config.host, port: config.port });
+  logger.info("server listening", {
+    host: config.host,
+    port: config.port,
+    database: database ? "postgres" : "memory",
+    roomStore: redis ? "redis" : "memory",
+  });
   const shutdown = async () => {
     await server.close();
+    await Promise.all([redisPublisher?.quit(), redisSubscriber?.quit()]);
     process.exit(0);
   };
   process.once("SIGINT", () => void shutdown());

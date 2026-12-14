@@ -7,6 +7,7 @@ export * from "./quiz/migrate.js";
 export * from "./quiz/resolve.js";
 export * from "./quiz/io.js";
 export * from "./session/types.js";
+export * from "./session/snapshot.js";
 export * from "./views/public.js";
 export * from "./views/private.js";
 export * from "./views/host.js";

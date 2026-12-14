@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { validateQuiz, type Quiz } from "@quizroom/schema";
+import { roomRouteKey, validateQuiz, type Quiz } from "@quizroom/schema";
 import { RoomManager } from "../../rooms/RoomManager.js";
 import { activePlayers } from "@quizroom/engine";
 import type { ServerRepository } from "../../store/repository.js";
@@ -30,6 +30,9 @@ export function registerRoomRoutes(
     if (!hostId) return reply.code(400).send({ error: "host_id_required" });
     const roomName = body?.roomName?.trim();
     if (!roomName || roomName === "." || roomName === ".." || roomName.length > 64 || roomName.includes("/") || roomName.includes("\\") || /[\p{Cc}]/u.test(roomName)) return reply.code(400).send({ error: "invalid_room_name", message: "roomName must be 1–64 characters and cannot contain slashes or control characters" });
+    const routeKey = request.headers["x-room-route"];
+    if (routeKey && routeKey !== roomRouteKey(hostId, roomName))
+      return reply.code(400).send({ error: "invalid_room_route", message: "Room routing key does not match hostId and roomName" });
     if (rooms.hasActiveName(hostId, roomName)) return reply.code(409).send({ error: "room_name_in_use" });
 
     let quiz: Quiz;
@@ -45,8 +48,7 @@ export function registerRoomRoutes(
       if (!parsed.success)
         return reply.code(400).send({ error: "invalid_quiz", issues: parsed.error.issues });
       quiz = parsed.data;
-      const saved = await repository.createQuiz(hostId, quiz);
-      quizId = saved.id;
+      quizId = null;
     }
 
     let session: import("@quizroom/schema").Session;
@@ -57,6 +59,10 @@ export function registerRoomRoutes(
       throw error;
     }
     try {
+      if (quizId === null) {
+        const saved = await repository.createQuiz(hostId, quiz);
+        quizId = saved.id;
+      }
       await repository.createSession({
         id: session.id,
         quizId,

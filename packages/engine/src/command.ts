@@ -6,8 +6,9 @@ export type Command =
   | { type: "player.reconnect"; playerId: PlayerId }
   | { type: "player.kick"; playerId: PlayerId }
   | { type: "game.start" }
-  | { type: "game.pause" }
+  | { type: "game.pause"; reason?: "host" | "hostDisconnected" }
   | { type: "game.resume" }
+  | { type: "runtime.restore" }
   | { type: "game.end" }
   | { type: "question.next" }
   | { type: "question.skip"; questionId: QuestionId }

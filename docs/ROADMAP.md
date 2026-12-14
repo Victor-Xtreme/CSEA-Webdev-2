@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 7 done. Updated 2026-12-13 for host controls and disconnect recovery.
+> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 7 done; Phase 8 in progress. Updated 2026-12-14 for Redis snapshots, recovery, and routing.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
@@ -65,7 +65,6 @@
 | Real-time answered indicators and animations | 5, polished in 9 |
 | Quiz history, stats, analytics | 6 |
 | Host pause, resume, skip, kick | 7 |
-| Private and public rooms with passwords | 7 |
 | Redis and horizontal scaling | 8 |
 | Dockerfile and docker-compose | Dev compose in 0, full in 8 |
 
@@ -878,14 +877,15 @@ Complete: the serialized room actor, in-memory room manager/store, Fastify and S
 
 **Exit verified:** `apps/server/src/test/phase7HostControls.test.ts` exercises pause/resume, skip, manual score adjustment, kick, disconnect auto-pause, and host reclaim through connected clients. The existing host room and roster UI expose those controls. Access modes, passwords, and public listings have no implementation tasks in this roadmap.
 
-### Phase 8 — Scale and operations
+### Phase 8 — Scale and operations — in progress
 
-- Redis: host/name registry, room snapshots for restore after an instance restart, and the `redis/` store implementation.
-- Room routing: consistent routing by host ID and room name, so every connection for a room lands on the same instance. Socket.IO Redis adapter as a safety net (ADR-0003).
-- Full `docker-compose.yml`: server (multiple replicas), web, Postgres, Redis, proxy; one command to start.
-- `scripts/loadtest.ts`; metrics endpoint; structured logs with host ID, room name and seq.
+- **Implemented:** Redis room-name claims and versioned, validated room snapshots; restore same-owner rooms after a restart, mark old player sockets disconnected, and pause an interrupted running game with its remaining time preserved until the host reconnects; persist resume tokens in Redis.
+- **Implemented:** stable host/name routing keys on room creation and Socket.IO connections, plus the Socket.IO Redis adapter for cross-instance broadcasts (ADR-0003).
+- **Implemented:** full Compose topology with two server replicas, web, Postgres, Redis, and Nginx proxy; Redis and Postgres persistence volumes.
+- **Implemented:** `scripts/loadtest.ts`, queue depth and answer latency metrics, and structured effect logs with host ID, room name, and revision sequence.
+- **Still to verify:** build and start the complete Compose stack, exercise room creation and player joining through both replicas, restart an owning replica and verify room recovery, run the several-hundred-player load test, and agree on its latency target.
 
-**Exit:** `docker compose up` yields a working system; two server replicas serve different rooms; restarting a replica restores its rooms from Redis; a load test with several hundred simulated players in one room stays within agreed latency.
+**Exit:** `docker compose up --build` yields a working system; two server replicas serve different rooms; restarting a replica restores its rooms from Redis; a load test with several hundred simulated players in one room meets an agreed latency target.
 
 ### Phase 9 — Polish
 

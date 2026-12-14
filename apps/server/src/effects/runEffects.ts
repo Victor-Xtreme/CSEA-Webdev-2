@@ -112,7 +112,12 @@ export function createEffectRunner(options: EffectRunnerOptions) {
           );
           break;
         case "log":
-          options.log?.(effect.level, effect.message, effect.context);
+          options.log?.(effect.level, effect.message, {
+            ...effect.context,
+            hostId: session.hostId,
+            roomName: session.roomName,
+            seq: session.revision,
+          });
           break;
       }
     }

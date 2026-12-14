@@ -1,0 +1,84 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: quizroom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-quizroom}
+      POSTGRES_DB: quizroom
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quizroom -d quizroom"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "768mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    command: ["pnpm", "--filter", "@quizroom/server", "db:migrate"]
+    environment:
+      DATABASE_URL: "postgres://quizroom:${POSTGRES_PASSWORD:-quizroom}@postgres:5432/quizroom"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  server-1: &server
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    environment: &server-environment
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATABASE_URL: "postgres://quizroom:${POSTGRES_PASSWORD:-quizroom}@postgres:5432/quizroom"
+      REDIS_URL: redis://redis:6379
+      MAX_PLAYERS: ${MAX_PLAYERS:-1000}
+      INSTANCE_ID: quizroom-server-1
+    depends_on: &server-dependencies
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  server-2:
+    <<: *server
+    hostname: quizroom-server-2
+    environment:
+      <<: *server-environment
+      INSTANCE_ID: quizroom-server-2
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+
+  proxy:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - web
+      - server-1
+      - server-2
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
