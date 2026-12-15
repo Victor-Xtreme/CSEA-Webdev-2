@@ -46,6 +46,8 @@ Run the room load test against that stack with `pnpm loadtest`. Set `LOADTEST_PL
 
 ## Separate frontend and server deployment
 
+Live demo: [Quizroom](https://quizroomweb-production.up.railway.app/)
+
 For a frontend hosted separately from the API (for example, a Render Static Site and a Render Web Service), set these environment variables:
 
 - On the server: `WEB_ORIGINS` is a comma-separated allowlist of the frontend's exact origins, including `https://` and any custom domain. For example: `https://quizroom-ui.onrender.com,https://quiz.example.com`.
