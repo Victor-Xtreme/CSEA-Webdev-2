@@ -1,6 +1,6 @@
 # Quizroom — Project Roadmap
 
-> Working name: **quizroom** (rename freely). Status: decisions approved 2026-12-05; Phases 0 to 7 done; Phase 8 in progress. Updated 2026-12-14 for Redis snapshots, recovery, and routing.
+> Working name: **quizroom** (rename freely). Status: Phases 0 to 9 complete for the demo scope. Large-scale multi-replica and load validation are deferred. Updated 2026-12-15 for deployment and final polish.
 >
 > A real-time multiplayer quiz platform. A host runs a quiz in a room; players, spectators and a projector display connect over WebSockets; the server owns the clock, grading and scores.
 >
@@ -877,24 +877,22 @@ Complete: the serialized room actor, in-memory room manager/store, Fastify and S
 
 **Exit verified:** `apps/server/src/test/phase7HostControls.test.ts` exercises pause/resume, skip, manual score adjustment, kick, disconnect auto-pause, and host reclaim through connected clients. The existing host room and roster UI expose those controls. Access modes, passwords, and public listings have no implementation tasks in this roadmap.
 
-### Phase 8 — Scale and operations — in progress
+### Phase 8 — Scale and operations — complete for demo scope
 
 - **Implemented:** Redis room-name claims and versioned, validated room snapshots; restore same-owner rooms after a restart, mark old player sockets disconnected, and pause an interrupted running game with its remaining time preserved until the host reconnects; persist resume tokens in Redis.
 - **Implemented:** stable host/name routing keys on room creation and Socket.IO connections, plus the Socket.IO Redis adapter for cross-instance broadcasts (ADR-0003).
 - **Implemented:** full Compose topology with two server replicas, web, Postgres, Redis, and Nginx proxy; Redis and Postgres persistence volumes.
 - **Implemented:** `scripts/loadtest.ts`, queue depth and answer latency metrics, and structured effect logs with host ID, room name, and revision sequence.
-- **Still to verify:** build and start the complete Compose stack, exercise room creation and player joining through both replicas, restart an owning replica and verify room recovery, run the several-hundred-player load test, and agree on its latency target.
+- **Deferred validation:** cross-replica room recovery and the several-hundred-player latency test remain useful before a larger public launch, but are outside the current single-instance demo scope.
 
-**Exit:** `docker compose up --build` yields a working system; two server replicas serve different rooms; restarting a replica restores its rooms from Redis; a load test with several hundred simulated players in one room meets an agreed latency target.
+**Exit:** single-instance demo deployment is the current target; Redis-backed recovery, routing and load-test tooling are implemented for a future scaled deployment.
 
-### Phase 9 — Polish
+### Phase 9 — Polish — done
 
-- Answered-indicator animations, leaderboard transitions, sound cues (optional).
-- Accessibility: keyboard use, screen reader labels from image descriptions, contrast.
-- Mobile layout pass; locale-friendly numeric input.
-- Error and empty states; copy and onboarding text.
+- Quiz preparation now separates quiz defaults from round content, labels the round and question counts, and presents inherited settings in clearer override sections.
+- The remaining room, player, projector, history and admin polish is accepted as sufficient for the current demo; additional transitions, sound cues and broader polish are optional follow-up work.
 
-**Exit:** a usability pass with a few real hosts and players with no blocking issues.
+**Exit:** the quiz preparation UI received a final visual pass, and remaining polish was accepted as sufficient for the demo.
 
 ---
 

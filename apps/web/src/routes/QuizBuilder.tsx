@@ -87,20 +87,29 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
 
   return (
     <div className="visual-builder">
-      <label className="field-label" htmlFor="quiz-title">Quiz title</label>
-      <input id="quiz-title" value={quiz.title} maxLength={300} onChange={(event) => onChange({ ...quiz, title: event.currentTarget.value })} />
-      <div className="settings-row">
-        <label><FieldCaption help="Default time allowed for each question. A round or question can override it.">Question timer (seconds)</FieldCaption><input type="number" min={1} max={3600} value={quiz.defaults?.timeLimitSec ?? 20} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, timeLimitSec: numberDraft(event.currentTarget.value) } })} /></label>
-        <label><FieldCaption help="Points awarded for a correct answer, unless a round or question overrides this value.">Correct answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.correct ?? 10} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, correct: numberDraft(event.currentTarget.value) } } })} /></label>
-        <label><FieldCaption help="Points awarded or deducted for an incorrect answer, unless a round or question overrides this value.">Incorrect answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.incorrect ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, incorrect: numberDraft(event.currentTarget.value) } } })} /></label>
-        <label><FieldCaption help="Points awarded when a player does not answer, unless a round or question overrides this value.">No answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.noAnswer ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, noAnswer: numberDraft(event.currentTarget.value) } } })} /></label>
-        <label><FieldCaption help="Randomizes multiple-choice option order for questions unless a round or question overrides this setting.">Shuffle answer options</FieldCaption>
-          <select value={quiz.defaults?.shuffleOptions === undefined ? "false" : String(quiz.defaults.shuffleOptions)} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, shuffleOptions: event.currentTarget.value === "true" } })}>
-            <option value="false">Keep authored order</option><option value="true">Shuffle</option>
-          </select>
-        </label>
+      <section className="builder-defaults" aria-labelledby="quiz-defaults-heading">
+        <div className="builder-section-heading">
+          <div><p className="builder-section-kicker">QUIZ SETUP</p><h3 id="quiz-defaults-heading">Quiz defaults</h3><p>Applied throughout the quiz unless a round or question changes them.</p></div>
+        </div>
+        <label className="field-label" htmlFor="quiz-title">Quiz title</label>
+        <input id="quiz-title" value={quiz.title} maxLength={300} onChange={(event) => onChange({ ...quiz, title: event.currentTarget.value })} />
+        <div className="settings-row">
+          <label><FieldCaption help="Default time allowed for each question. A round or question can override it.">Question timer (seconds)</FieldCaption><input type="number" min={1} max={3600} value={quiz.defaults?.timeLimitSec ?? 20} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, timeLimitSec: numberDraft(event.currentTarget.value) } })} /></label>
+          <label><FieldCaption help="Points awarded for a correct answer, unless a round or question overrides this value.">Correct answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.correct ?? 10} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, correct: numberDraft(event.currentTarget.value) } } })} /></label>
+          <label><FieldCaption help="Points awarded or deducted for an incorrect answer, unless a round or question overrides this value.">Incorrect answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.incorrect ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, incorrect: numberDraft(event.currentTarget.value) } } })} /></label>
+          <label><FieldCaption help="Points awarded when a player does not answer, unless a round or question overrides this value.">No answer points</FieldCaption><input type="number" value={quiz.defaults?.scoring?.noAnswer ?? 0} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, scoring: { ...quiz.defaults?.scoring, noAnswer: numberDraft(event.currentTarget.value) } } })} /></label>
+          <label><FieldCaption help="Randomizes multiple-choice option order for questions unless a round or question overrides this setting.">Shuffle answer options</FieldCaption>
+            <select value={quiz.defaults?.shuffleOptions === undefined ? "false" : String(quiz.defaults.shuffleOptions)} onChange={(event) => onChange({ ...quiz, defaults: { ...quiz.defaults, shuffleOptions: event.currentTarget.value === "true" } })}>
+              <option value="false">Keep authored order</option><option value="true">Shuffle</option>
+            </select>
+          </label>
+        </div>
+        <label className="inline-check leaderboard-setting"><input type="checkbox" checked={quiz.showLeaderboard !== false} onChange={(event) => onChange({ ...quiz, showLeaderboard: event.currentTarget.checked })} /> Show leaderboard to players and on the display</label>
+      </section>
+      <div className="builder-section-heading builder-rounds-heading">
+        <div><p className="builder-section-kicker">QUIZ CONTENT</p><h3>Rounds</h3><p>Group questions by format and reveal settings.</p></div>
+        <span className="builder-count">{quiz.rounds.length} {quiz.rounds.length === 1 ? "round" : "rounds"}</span>
       </div>
-      <label className="inline-check leaderboard-setting"><input type="checkbox" checked={quiz.showLeaderboard !== false} onChange={(event) => onChange({ ...quiz, showLeaderboard: event.currentTarget.checked })} /> Show leaderboard to players and on the display</label>
       {quiz.rounds.map((round, roundIndex) => (
         <section className="builder-round" key={round.id}>
           <div className="builder-round-heading">
@@ -111,6 +120,7 @@ export function QuizBuilder({ quiz, onChange }: { quiz: Quiz; onChange(quiz: Qui
             <label>Reveal answers<select value={round.revealAnswers ?? "immediate"} onChange={(event) => changeRound(roundIndex, (current) => ({ ...current, revealAnswers: event.currentTarget.value as NonNullable<QuizRound["revealAnswers"]> }))}>
               <option value="immediate">After each question</option><option value="endOfRound">At end of round</option><option value="endOfQuiz">At end of quiz</option><option value="never">Never</option>
             </select></label>
+            <span className="builder-count">{round.questions.length} {round.questions.length === 1 ? "question" : "questions"}</span>
             <button className="text-button danger" disabled={quiz.rounds.length <= 1} onClick={() => onChange({ ...quiz, rounds: quiz.rounds.filter((_, index) => index !== roundIndex) })}>Remove round</button>
           </div>
           <details className="question-advanced round-defaults">
